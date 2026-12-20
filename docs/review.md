@@ -72,8 +72,9 @@ placas. La prueba web verifica ambos modos y la separación entre archivos y pla
 - Chromium: anchos de 1440, 900, 610 y 390 px sin desbordamiento horizontal de página.
   Las tablas mantienen su propio desplazamiento.
 - Diálogos: apertura, transición, cierre con botón, Escape y fondo.
-- Pie: cita, copia, placa R24 → nueve valores → tres barras de media, pausa y
-  preferencia de movimiento reducido. Las tres réplicas de cada grupo conservan
+- Pie: cita, copia, placa R24 con tres pozos llenos → zoom con tres valores
+  dentro de cada pozo → tres barras de media, pausa y preferencia de movimiento
+  reducido. Las tres réplicas de cada grupo conservan
   el color gris, cian o violeta durante la transformación.
 - Ningún error de consola ni solicitud externa durante la prueba local.
 - `hostcell_sync.py --check`: kit, cabecera, pie y logo conformes a la referencia.
@@ -99,9 +100,10 @@ La animación propia de YSI está en `assets/ysi-footer.js` y `assets/ysi-footer
 El script se carga antes de `signature.js` y monta la ilustración en el contenedor
 del pie, desactivando allí el renderizador predeterminado. El kit y sus controles
 de cita permanecen idénticos al original y pasan la comprobación de sincronización.
-Se usa una R24 de tres filas por ocho posiciones: nueve pozos ocupados en tres
-triplicados y quince vacíos. El ciclo de 12.5 s convierte los pozos en lecturas,
-reúne cada triplicado en su media y reinicia; la paleta, las transiciones cúbicas y
+Se usa una R24 de tres filas por ocho posiciones: tres pozos ocupados, uno de cada
+color, y veintiuno vacíos. El ciclo de 12.5 s amplía los tres pozos y muestra tres
+lecturas dentro de cada uno, reúne cada triplicado en su media y reinicia;
+la paleta, las transiciones cúbicas y
 el desfase entre grupos siguen el estilo de Clonalyzer. Con movimiento reducido
 se muestra la placa quieta. Fuera de pantalla o con la pestaña oculta se pausa.
 Los números son ilustrativos y no utilizan archivos cargados.
@@ -121,7 +123,10 @@ npm install --no-save --package-lock=false playwright
 npx playwright install chromium
 node tests/browser-smoke.cjs
 node tests/browser-smoke.cjs --capture
+node tests/browser-smoke.cjs --capture-footer
 ```
 
 `--capture` regenera las vistas en `docs/screenshots` y el icono PNG de 180 px.
+`--capture-footer` actualiza solo las cuatro capturas de la animación, incluida
+la vista móvil; ambos modos ejecutan toda la prueba web.
 Para usar un navegador instalado en otra ubicación, definir `BROWSER_EXECUTABLE`.

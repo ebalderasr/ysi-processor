@@ -1,4 +1,4 @@
-/* Run with Playwright installed: node tests/browser-smoke.cjs [--capture].
+/* Run with Playwright installed: node tests/browser-smoke.cjs [--capture | --capture-footer].
  * Uses a local server and synthetic inputs; no external service or analysis mock.
  */
 const { chromium } = require("playwright");
@@ -9,6 +9,7 @@ const path = require("node:path");
 
 const root = path.resolve(__dirname, "..");
 const capture = process.argv.includes("--capture");
+const captureFooter = capture || process.argv.includes("--capture-footer");
 const shots = path.join(root, "docs/screenshots");
 const header = "PlateSequenceName,BatchName,WellId,ChemistryId,Concentration,Units,CompletionState";
 const csv = (rows) => [header, ...rows].join("\n");
@@ -276,11 +277,11 @@ async function main() {
     await page.locator("[data-sig-toggle]").click();
     assert.equal(await page.locator("[data-sig-toggle]").getAttribute("aria-label"), "Pause animation");
     assert.equal(await page.locator(".ysi-well").count(), 24);
-    assert.equal(await page.locator(".ysi-filled-well").count(), 9);
+    assert.equal(await page.locator(".ysi-filled-well").count(), 3);
     assert.equal(await page.locator(".ysi-reading").count(), 9);
     assert.equal(await page.locator(".ysi-mean-bar").count(), 3);
 
-    // Run the footer clock deterministically through wells → readings → means.
+    // Run the footer clock through three wells → zoom with triplicates → means.
     const motionPage = await context.newPage();
     motionPage.on("pageerror", error => errors.push(error.message));
     await motionPage.clock.install();
@@ -292,9 +293,10 @@ async function main() {
     const rack = motionPage.locator(".ysi-rack");
     const readings = motionPage.locator(".ysi-reading");
     const meanBars = motionPage.locator(".ysi-mean-bar");
+    const rings = motionPage.locator(".ysi-focus-ring");
     const opacities = (locator) => locator.evaluateAll(nodes => nodes.map(node => Number(node.getAttribute("opacity"))));
     async function footerCapture(name) {
-      if (capture) {
+      if (captureFooter) {
         await fs.mkdir(shots, { recursive: true });
         await motionPage.locator(".sig").screenshot({ path: path.join(shots, name), animations: "disabled" });
       }
@@ -302,17 +304,42 @@ async function main() {
     assert(Number(await rack.getAttribute("opacity")) > .99);
     assert((await opacities(motionPage.locator(".ysi-filled-well"))).every(value => value > .99));
     assert((await opacities(readings)).every(value => value === 0));
-    const colors = await motionPage.locator(".ysi-replicate").evaluateAll(nodes => nodes.map(node => node.getAttribute("fill")));
-    assert.deepEqual(colors, ["#a3b3b8", "#5cd6e9", "#b68cf5"].flatMap(color => [color, color, color]));
-    assert.equal(await motionPage.locator(".ysi-well[stroke='#7f939b']").count(), 15);
+    const colors = await motionPage.locator(".ysi-sample").evaluateAll(nodes => nodes.map(node => node.getAttribute("fill")));
+    assert.deepEqual(colors, ["#a3b3b8", "#5cd6e9", "#b68cf5"]);
+    assert.equal(await motionPage.locator(".ysi-well[stroke='#7f939b']").count(), 21);
+    assert.deepEqual(await motionPage.locator(".ysi-sample").evaluateAll(nodes => nodes.map(node => node.querySelectorAll(".ysi-reading").length)), [3, 3, 3]);
     await footerCapture("06-footer-r24.png");
-    await motionPage.clock.runFor(4000);
+    await motionPage.clock.runFor(2200);
+    assert((await rings.evaluateAll(nodes => nodes.map(node => Number(node.getAttribute("r"))))).every(radius => radius > 8 && radius < 32));
+    assert((await opacities(readings)).every(value => value === 0), "Readings appear after the zoom");
+    await motionPage.clock.runFor(1800);
     assert.equal(Number(await rack.getAttribute("opacity")), 0);
     assert((await opacities(readings)).every(value => value > .99));
     assert.deepEqual(await readings.allTextContents(), ["1.8", "2.0", "2.2", "3.6", "3.9", "4.2", "2.7", "3.0", "3.3"]);
+    assert((await rings.evaluateAll(nodes => nodes.map(node => Number(node.getAttribute("r"))))).every(radius => Math.abs(radius - 32) < .001));
+    async function assertReadingsInsideWells() {
+      const bounds = await motionPage.locator(".ysi-sample").evaluateAll(nodes => nodes.map(node => {
+        const radius = Number(node.querySelector(".ysi-focus-ring").getAttribute("r"));
+        return { radius, corners: [...node.querySelectorAll(".ysi-reading")].flatMap(reading => {
+          const box = reading.getBBox();
+          return [box.x, box.x + box.width].flatMap(x => [box.y, box.y + box.height].map(y => Math.hypot(x, y)));
+        }) };
+      }));
+      assert(bounds.every(({radius, corners}) => corners.every(distance => distance < radius)), `Each well contains all three readings: ${JSON.stringify(bounds)}`);
+    }
+    await assertReadingsInsideWells();
     await footerCapture("07-footer-readings.png");
+    await motionPage.setViewportSize({ width: 390, height: 1000 });
+    await animation.scrollIntoViewIfNeeded();
+    await assertReadingsInsideWells();
+    assert.equal(await motionPage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await footerCapture("09-footer-readings-mobile.png");
+    await motionPage.setViewportSize({ width: 1440, height: 1000 });
+    await animation.scrollIntoViewIfNeeded();
     await motionPage.clock.runFor(4000);
     assert((await opacities(readings)).every(value => value === 0));
+    assert((await opacities(rings)).every(value => value === 0));
+    assert((await opacities(motionPage.locator(".ysi-filled-well"))).every(value => value === 0));
     const heights = await meanBars.evaluateAll(nodes => nodes.map(node => Number(node.getAttribute("height"))));
     [2.0, 3.9, 3.0].forEach((mean, i) => assert(Math.abs(heights[i] - mean * 68 / 4.5) < .01));
     assert.deepEqual(await meanBars.evaluateAll(nodes => nodes.map(node => node.getAttribute("fill"))), ["#a3b3b8", "#5cd6e9", "#b68cf5"]);

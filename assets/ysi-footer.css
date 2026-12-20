@@ -4,8 +4,8 @@
 .ysi-rack-animation text { font-family: inherit; text-anchor: middle; font-variant-numeric: tabular-nums; }
 .ysi-stage-labels { fill: var(--sig-text); font-size: 13px; font-weight: 600; }
 .ysi-rack-outline, .ysi-chart-axis { fill: none; stroke: #7f939b; stroke-width: 1; }
-.ysi-well { stroke-width: 1; }
+.ysi-well, .ysi-focus-ring { stroke-width: 1; }
 .ysi-position-label { fill: var(--sig-muted); font-size: 9px; }
-.ysi-reading { font-size: 19px; font-weight: 500; }
+.ysi-reading { font-size: 15px; font-weight: 500; }
 .ysi-mean-value { font-size: 13px; font-weight: 500; }
 .ysi-group-label { font-size: 11px; }
