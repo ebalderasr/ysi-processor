@@ -3,226 +3,284 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>YSI Processor Live</title>
-  <meta name="description" content="Browser-based YSI 2950 BioSample processor for replicate QC, means, standard deviation, and export-ready results.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <title>YSI Processor · Replicate QC</title>
+  <meta name="description" content="Review YSI 2950 BioSample replicates, detect outliers, and export raw and cleaned statistics directly in your browser.">
+  <meta name="author" content="Emiliano Balderas Ramírez">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#1a73e8">
+  <link rel="icon" type="image/svg+xml" href="assets/brand/ysi-mark.svg">
+  <link rel="apple-touch-icon" href="assets/brand/ysi-icon-180.png">
+  <link rel="stylesheet" href="assets/brand/hostcell.css">
+  <link rel="stylesheet" href="assets/brand/signature.css">
   <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m18 6-12 12M6 6l12 12"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 16v5h14v-5"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    </defs>
+  </svg>
 
+  <!-- hostcell:header -->
   <header class="hc-header">
     <div class="hc-header-brand">
       <div class="hc-logo" aria-hidden="true">
-        <span class="hc-logo-glyph">YSI</span>
+        <img src="assets/brand/ysi-mark.svg" alt="" width="32" height="32" />
       </div>
-      <div class="hc-header-text">
-        <div class="hc-title-line">
-          <h1>YSI Processor Live</h1>
-          <p class="hc-tagline">QC y análisis de réplicas para YSI 2950 BioSample</p>
-        </div>
+      <div>
+        <h1>YSI Processor</h1>
+        <p class="brand-subtitle">Replicate QC<span> for YSI 2950 BioSample exports</span></p>
       </div>
     </div>
+    <nav class="stepper" aria-label="Analysis steps">
+      <button id="step-setup" type="button" class="step" aria-current="step"><span class="step-dot">1</span>Setup</button>
+      <span class="step-line" aria-hidden="true"></span>
+      <button id="step-results" type="button" class="step" disabled><span class="step-dot">2</span>Results</button>
+    </nav>
     <div class="hc-header-right">
-      <a class="hc-suite-pill" href="https://www.hostcell.app" target="_blank" rel="noopener noreferrer">
-        <span class="hc-suite-label">HostCell Lab Suite</span>
-      </a>
+      <button type="button" class="btn-md-text-sm" data-hc-dialog="hc-about">What is YSI Processor?</button>
+      <button type="button" class="btn-md-text-sm" data-hc-dialog="hc-how">How it works</button>
     </div>
   </header>
+  <!-- /hostcell:header -->
 
-  <div class="page-shell">
-    <main class="main-grid">
-
-      <!-- ── Intake + settings ── -->
-      <section class="panel intake-panel" aria-label="File upload and settings">
-
-        <!-- Settings bar: horizontal, above the dropzone -->
-        <div class="settings-bar">
-          <span class="settings-label">QC Thresholds</span>
-          <div class="settings-bar-fields">
-            <label class="setting-field">
-              <span>CV (%)</span>
-              <input id="cv-threshold" type="number" min="0" step="0.1" value="5.0">
-            </label>
-            <label class="setting-field">
-              <span>Modified z</span>
-              <input id="modz-threshold" type="number" min="0" step="0.1" value="3.5">
-            </label>
-            <label class="setting-field">
-              <span>IQR multiplier</span>
-              <input id="iqr-multiplier" type="number" min="0" step="0.1" value="1.5">
-            </label>
-            <label class="setting-field">
-              <span>Consensus signals</span>
-              <input id="consensus-flags" type="number" min="1" step="1" value="1">
-            </label>
-          </div>
-          <div class="settings-bar-actions">
-            <button id="process-button" class="btn-primary">
-              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM9.555 7.168A1 1 0 0 0 8 8v4a1 1 0 0 0 1.555.832l3-2a1 1 0 0 0 0-1.664l-3-2Z" clip-rule="evenodd"/></svg>
-              Process Files
-            </button>
-            <button id="load-demo-button" class="btn-ghost">Format guide</button>
-          </div>
-        </div>
-
-        <!-- Dropzone + info columns -->
-        <div class="intake-body">
-          <div class="intake-drop-side">
-            <label class="dropzone" id="dropzone">
-              <input id="file-input" type="file" accept=".csv,text/csv" multiple aria-label="Choose CSV files">
-              <svg class="drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 16V4m0 0L8 8m4-4 4 4"/><rect x="3" y="16" width="18" height="5" rx="2"/>
-              </svg>
-              <span class="drop-title">Drop BioSample CSV files here</span>
-              <span class="drop-subtitle">or click to choose one or more files</span>
-            </label>
-            <div class="file-list" id="file-list"></div>
-            <div class="status-bar" id="status-box">Waiting for BioSample files.</div>
-          </div>
-
-          <div class="intake-info-side">
-            <div>
-              <p class="settings-label">Required CSV columns</p>
-              <div class="pill-grid" style="margin-top:0.4rem;">
-                <span class="pill">PlateSequenceName</span>
-                <span class="pill">BatchName</span>
-                <span class="pill">WellId</span>
-                <span class="pill">ChemistryId</span>
-                <span class="pill">Concentration</span>
-              </div>
-              <p class="settings-note" style="margin-top:0.5rem;">
-                Optional: <code>CompletionState</code>, <code>Units</code>, <code>LocalCompletionTime</code>, <code>Errors</code>
-              </p>
+  <main class="md-main">
+    <div id="setup-section">
+      <form id="setup-form" class="md-card setup-panel">
+        <div class="analysis-layout">
+          <section class="data-panel" aria-labelledby="data-heading">
+            <div class="card-heading">
+              <h2 id="data-heading">Data</h2>
+              <span class="field-note">Processed in your browser</span>
             </div>
-
-            <details class="method-accordion">
-              <summary>How are outliers detected?</summary>
-              <div class="method-body">
-                <p>Three independent statistical tests run on each replicate group (≥ 3 replicates required). A replicate is recommended for discard when it accumulates enough flags (configurable via <em>Consensus signals</em>).</p>
-                <dl>
-                  <dt>Modified Z-Score</dt>
-                  <dd>Uses the median and MAD — robust to non-normal distributions. Flags a replicate if |0.6745 × (value − median) / MAD| exceeds the threshold.</dd>
-                  <dt>IQR Fence</dt>
-                  <dd>Flags values outside Q1 − multiplier × IQR or Q3 + multiplier × IQR.</dd>
-                  <dt>Leave-One-Out CV</dt>
-                  <dd>Tests whether removing each replicate reduces group CV below threshold. Only the best-improvement replicate is a candidate.</dd>
-                </dl>
-                <p>The <strong>cleaned mean/SD</strong> is computed after the recommended discard. Groups are <strong>REVIEW</strong> when no single outlier is found but CV still exceeds threshold.</p>
+            <label class="md-drop-zone" id="dropzone">
+              <input id="file-input" type="file" accept=".csv,text/csv" multiple aria-label="Choose BioSample CSV files">
+              <span>
+                <svg class="icon dz-icon" aria-hidden="true"><use href="#i-upload"/></svg>
+                <span class="md-drop-title">Drop BioSample CSV files here</span>
+                <span class="md-drop-sub">or <span class="browse-link">browse files</span></span>
+                <span class="drop-note">One or more YSI 2950 exports</span>
+              </span>
+            </label>
+            <ul class="file-list" id="file-list" aria-label="Selected files"></ul>
+          </section>
+          <section class="method-panel" aria-labelledby="qc-heading">
+            <div class="card-heading">
+              <h2 id="qc-heading">Quality control</h2>
+              <button type="button" class="btn-md-text-sm" data-hc-dialog="hc-how">How it works</button>
+            </div>
+            <label class="setting-field" for="cv-threshold">CV threshold (%)
+              <input class="form-control" id="cv-threshold" type="number" min="0" step="any" value="5" required aria-describedby="cv-note">
+            </label>
+            <p class="field-note" id="cv-note">Groups above this variability are flagged for review.</p>
+            <p class="group-note">Replicates are grouped by batch, well and analyte, across plate sequences.</p>
+            <details class="advanced-settings">
+              <summary>Advanced settings</summary>
+              <div class="advanced-fields">
+                <label class="setting-field" for="modz-threshold">Modified Z threshold
+                  <input class="form-control" id="modz-threshold" type="number" min="0" step="any" value="3.5" required>
+                </label>
+                <label class="setting-field" for="iqr-multiplier">IQR multiplier
+                  <input class="form-control" id="iqr-multiplier" type="number" min="0" step="any" value="1.5" required>
+                </label>
+                <label class="setting-field" for="consensus-flags">Minimum consensus signals
+                  <input class="form-control" id="consensus-flags" type="number" min="1" max="3" step="1" value="1" required>
+                </label>
+                <p class="field-note">Signals needed to recommend a discard. At most one replicate is discarded per group.</p>
               </div>
             </details>
-
-            <div class="manifest-preview" id="manifest-preview"></div>
-          </div>
+          </section>
         </div>
-
-      </section>
-
-      <!-- ── KPI strip ── -->
-      <section class="panel kpi-panel hidden" id="kpi-panel" aria-label="Run summary">
-        <div class="kpi-grid" id="kpi-grid"></div>
-      </section>
-
-      <!-- ── Results table ── -->
-      <section class="panel results-panel hidden" id="quick-results-panel" aria-label="Cleaned results">
-        <div class="panel-head">
-          <div class="panel-head-left">
-            <h2>Results</h2>
-            <p>Cleaned mean ± SD per well. Flagged wells appear first.</p>
-          </div>
-          <div class="panel-head-actions">
-            <button id="copy-results-btn" class="btn-secondary">
-              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M7 3.5A1.5 1.5 0 0 1 8.5 2h3.879a1.5 1.5 0 0 1 1.06.44l3.122 3.12A1.5 1.5 0 0 1 17 6.622V12.5a1.5 1.5 0 0 1-1.5 1.5h-1v-3.379a3 3 0 0 0-.879-2.121L10.5 5.379A3 3 0 0 0 8.379 4.5H7v-1Z"/><path d="M4.5 6A1.5 1.5 0 0 0 3 7.5v9A1.5 1.5 0 0 0 4.5 18h7a1.5 1.5 0 0 0 1.5-1.5v-5.879a1.5 1.5 0 0 0-.44-1.06L9.44 6.439A1.5 1.5 0 0 0 8.378 6H4.5Z"/></svg>
-              Copy for Excel
-            </button>
-          </div>
-        </div>
-        <div class="downloads-strip">
-          <span class="downloads-label">Download</span>
-          <button id="download-summary" class="dl-btn">
-            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .5a.5.5 0 0 1 .5.5v7.793l2.146-2.147a.5.5 0 0 1 .708.708l-3 3a.5.5 0 0 1-.708 0l-3-3a.5.5 0 1 1 .708-.708L7.5 8.793V1a.5.5 0 0 1 .5-.5Zm-5 11a.5.5 0 0 0 0 1h10a.5.5 0 0 0 0-1H3Z"/></svg>
-            Summary
-          </button>
-          <button id="download-measurements" class="dl-btn">
-            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .5a.5.5 0 0 1 .5.5v7.793l2.146-2.147a.5.5 0 0 1 .708.708l-3 3a.5.5 0 0 1-.708 0l-3-3a.5.5 0 1 1 .708-.708L7.5 8.793V1a.5.5 0 0 1 .5-.5Zm-5 11a.5.5 0 0 0 0 1h10a.5.5 0 0 0 0-1H3Z"/></svg>
-            Measurements
-          </button>
-          <button id="download-outliers" class="dl-btn">
-            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .5a.5.5 0 0 1 .5.5v7.793l2.146-2.147a.5.5 0 0 1 .708.708l-3 3a.5.5 0 0 1-.708 0l-3-3a.5.5 0 1 1 .708-.708L7.5 8.793V1a.5.5 0 0 1 .5-.5Zm-5 11a.5.5 0 0 0 0 1h10a.5.5 0 0 0 0-1H3Z"/></svg>
-            Outliers
-          </button>
-          <button id="download-manifest" class="dl-btn">
-            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .5a.5.5 0 0 1 .5.5v7.793l2.146-2.147a.5.5 0 0 1 .708.708l-3 3a.5.5 0 0 1-.708 0l-3-3a.5.5 0 1 1 .708-.708L7.5 8.793V1a.5.5 0 0 1 .5-.5Zm-5 11a.5.5 0 0 0 0 1h10a.5.5 0 0 0 0-1H3Z"/></svg>
-            Manifest
+        <div class="analyze-row">
+          <p class="status-bar" id="status-box" role="status" aria-live="polite">Choose your BioSample files to begin.</p>
+          <button type="submit" id="process-button" class="btn-analyze" disabled>
+            Analyze files <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>
           </button>
         </div>
-        <div class="table-wrap">
-          <table id="quick-results-table"></table>
+      </form>
+
+      <section class="md-card format-card" aria-label="CSV format reference">
+        <div class="format-bar">
+          <button type="button" id="format-toggle" class="format-toggle" aria-expanded="false" aria-controls="csv-spec">
+            <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>CSV format reference
+          </button>
+          <button type="button" id="download-template" class="btn-md-text-sm">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download template
+          </button>
+        </div>
+        <div id="csv-spec" hidden>
+          <p class="field-note">Column names are case-sensitive. Common YSI aliases are also accepted.</p>
+          <div class="format-columns">
+            <section>
+              <h3>Required columns</h3>
+              <dl>
+                <div data-column="plate"><dt><code>PlateSequenceName</code></dt><dd>Plate sequence</dd></div>
+                <div data-column="batch"><dt><code>BatchName</code></dt><dd>Batch identifier</dd></div>
+                <div data-column="well"><dt><code>WellId</code></dt><dd>Well position</dd></div>
+                <div data-column="chemistry"><dt><code>ChemistryId</code></dt><dd>Analyte name</dd></div>
+                <div data-column="concentration"><dt><code>Concentration</code></dt><dd>Numeric reading, ≥ 0</dd></div>
+              </dl>
+            </section>
+            <section>
+              <h3>Optional columns</h3>
+              <dl>
+                <div><dt><code>Units</code></dt><dd>Concentration unit</dd></div>
+                <div><dt><code>CompletionState</code></dt><dd>Run status</dd></div>
+                <div><dt><code>SampleSequenceName</code></dt><dd>Sample identifier</dd></div>
+                <div><dt><code>LocalCompletionTime</code></dt><dd>Measurement time</dd></div>
+                <div><dt><code>Errors</code></dt><dd>Instrument errors</dd></div>
+              </dl>
+            </section>
+          </div>
+          <p class="field-note">If complete readings exist, only rows marked <code>Complete</code> are analyzed. Results retain the source file and plate metadata.</p>
         </div>
       </section>
+    </div>
 
-      <!-- ── CV chart ── -->
-      <section class="panel chart-panel hidden" id="chart-panel" aria-label="Variability snapshot">
-        <div class="panel-head">
-          <div class="panel-head-left">
-            <h2>Variability Snapshot</h2>
-            <p>Top wells by raw CV with cleaned CV after recommended discard.</p>
-          </div>
-          <div class="chart-legend">
-            <span class="legend-raw">Raw CV</span>
-            <span class="legend-clean">Cleaned CV</span>
-            <span class="legend-threshold">Threshold</span>
-          </div>
-        </div>
-        <div id="cv-chart" class="chart-wrap"></div>
-      </section>
-
-      <!-- ── Flagged replicates ── -->
-      <section class="panel flags-panel hidden" id="flags-panel" aria-label="Flagged replicates">
-        <div class="panel-head">
-          <div class="panel-head-left">
-            <h2>Flagged Replicates</h2>
-            <p>Individual replicates that triggered review or are recommended for discard.</p>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table id="outliers-table"></table>
-        </div>
-      </section>
-
-      <!-- ── Annotated measurements (collapsed tab) ── -->
-      <details class="measurements-details hidden" id="measurements-details">
-        <summary class="measurements-summary">
-          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M6 4.75A.75.75 0 0 1 6.75 4h10.5a.75.75 0 0 1 0 1.5H6.75A.75.75 0 0 1 6 4.75ZM6 10a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H6.75A.75.75 0 0 1 6 10Zm0 5.25a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H6.75a.75.75 0 0 1-.75-.75ZM1.99 4.75a1 1 0 0 1 1-1H3a1 1 0 0 1 0 2h-.01a1 1 0 0 1-1-1ZM1.99 10a1 1 0 0 1 1-1H3a1 1 0 0 1 0 2h-.01a1 1 0 0 1-1-1ZM1.99 15.25a1 1 0 0 1 1-1H3a1 1 0 0 1 0 2h-.01a1 1 0 0 1-1-1Z" clip-rule="evenodd"/></svg>
-          <span>Annotated Measurements</span>
-          <span class="measurements-desc">Replicate-level QC detail for downstream audit</span>
-          <span class="measurements-chevron">▸</span>
-        </summary>
-        <div class="measurements-body">
-          <div class="table-wrap">
-            <table id="measurements-table"></table>
-          </div>
-        </div>
-      </details>
-
-    </main>
-  </div>
-
-  <footer class="hc-footer">
-    <div class="hc-footer-inner">
-      <div class="hc-footer-suite">
-        <span class="hc-footer-name">HostCell Lab Suite</span>
-        <span class="hc-footer-slogan">Practical tools for high-performance biotechnology</span>
+    <div id="results-section" hidden>
+      <div class="results-toolbar">
+        <div class="results-file"><strong id="results-filename"></strong><span id="results-config" class="field-note"></span></div>
+        <button type="button" id="edit-setup" class="btn-md-outlined"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Edit setup</button>
       </div>
-      <span class="hc-footer-author">© Emiliano Balderas Ramírez</span>
-      <a href="https://github.com/ebalderasr/ysi-processor" class="hc-footer-github" target="_blank" rel="noopener noreferrer">
-        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-label="GitHub"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg>
-        Ver en GitHub
-      </a>
+      <div id="run-summary" class="run-summary" aria-label="Run summary"></div>
+      <nav class="result-nav" aria-label="Result sections">
+        <a href="#quick-results-panel">Results</a>
+        <a href="#chart-panel">Variability</a>
+        <a href="#flags-panel">Flagged replicates</a>
+        <a href="#measurements-details" id="measurements-link">Measurements</a>
+      </nav>
+      <section class="md-card results-panel" id="quick-results-panel" aria-labelledby="results-heading">
+        <div class="panel-head">
+          <div><h2 id="results-heading" tabindex="-1">Results</h2><p class="field-note">Cleaned mean, sample SD and CV per well and analyte.</p></div>
+          <button type="button" id="copy-results-btn" class="btn-md-outlined"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy for Excel</span></button>
+        </div>
+        <div class="downloads-strip" aria-label="Download CSV results">
+          <span class="field-note">Download CSV</span>
+          <button type="button" id="download-summary" class="btn-md-text-sm">Summary</button>
+          <button type="button" id="download-measurements" class="btn-md-text-sm">Measurements</button>
+          <button type="button" id="download-outliers" class="btn-md-text-sm">Outliers</button>
+          <button type="button" id="download-manifest" class="btn-md-text-sm">File manifest</button>
+        </div>
+        <div class="table-wrap" role="region" aria-label="Cleaned results table" tabindex="0"><table id="quick-results-table" aria-label="Cleaned statistics per well and analyte"></table></div>
+      </section>
+      <section class="md-card" id="chart-panel" aria-labelledby="chart-heading">
+        <div class="panel-head">
+          <div><h2 id="chart-heading">Variability</h2><p class="field-note">Up to 20 groups with the highest raw CV, before and after recommended discard.</p></div>
+          <div class="chart-legend"><span class="legend-raw">Raw CV</span><span class="legend-clean">Cleaned CV</span><span class="legend-threshold">Threshold</span></div>
+        </div>
+        <div id="cv-chart" class="chart-wrap" aria-label="Raw and cleaned coefficient of variation"></div>
+      </section>
+      <section class="md-card" id="flags-panel" aria-labelledby="flags-heading">
+        <div class="panel-head"><div><h2 id="flags-heading">Flagged replicates</h2><p class="field-note">Readings from groups requiring review, including discard recommendations.</p></div></div>
+        <div class="table-wrap" role="region" aria-label="Flagged replicates table" tabindex="0"><table id="outliers-table" aria-label="Replicate review and discard details"></table></div>
+      </section>
+      <details class="md-card measurements-details" id="measurements-details">
+        <summary>Annotated measurements <span class="field-note">Replicate-level audit</span></summary>
+        <div class="table-wrap" role="region" aria-label="Annotated measurements table" tabindex="0"><table id="measurements-table" aria-label="All annotated measurements"></table></div>
+      </details>
+      <details class="md-card manifest-details"><summary>Source files</summary><div id="manifest-preview"></div></details>
+    </div>
+  </main>
+
+  <!-- hostcell:footer -->
+  <footer class="sig">
+    <div class="sig-inner">
+      <div class="sig-main">
+        <div>
+          <p class="sig-person">Emiliano Balderas Ramírez</p>
+          <p class="sig-role">Bioengineer · PhD candidate<br>Instituto de Biotecnología, UNAM</p>
+          <ul class="sig-social">
+            <li><a href="https://ebalderasr.github.io/ebalderasr/" target="_blank" rel="noopener noreferrer">Portfolio</a></li>
+            <li><a href="https://github.com/ebalderasr" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+            <li><a href="https://www.linkedin.com/in/emilianobalderas/" target="_blank" rel="noopener noreferrer">LinkedIn</a></li>
+          </ul>
+        </div>
+        <div class="sig-stage">
+          <div class="sig-plots" data-sig-plots role="img" aria-label="Illustration: culture curves turn into rates, then into integrals and yields"></div>
+          <button type="button" class="sig-toggle" data-sig-toggle aria-label="Pause animation"></button>
+        </div>
+      </div>
+      <nav class="sig-links" aria-label="Related software and project links">
+        <ul>
+          <li><a href="https://hostcell.app/" target="_blank" rel="noopener noreferrer">HostCell Lab Suite</a></li>
+          <li><a href="https://ebalderasr.github.io/Clonalyzer-2/" target="_blank" rel="noopener noreferrer">Clonalyzer</a></li>
+          <li><a href="https://ebalderasr.github.io/flowjo-sweetspot-web/" target="_blank" rel="noopener noreferrer">FlowJo Sweetspot</a></li>
+          <li><a href="https://ebalderasr.github.io/PulseGrowth/" target="_blank" rel="noopener noreferrer">PulseGrowth</a></li>
+          <li><a href="https://ebalderasr.github.io/CellSplit/" target="_blank" rel="noopener noreferrer">CellSplit</a></li>
+          <li><a href="https://ebalderasr.github.io/BioReact-Lite/" target="_blank" rel="noopener noreferrer">BioReact Lite</a></li>
+        </ul>
+        <ul>
+          <li>YSI Processor</li>
+          <li><a href="https://github.com/ebalderasr/ysi-processor" target="_blank" rel="noopener noreferrer">Source code</a></li>
+          <li><a href="https://github.com/ebalderasr/ysi-processor/issues" target="_blank" rel="noopener noreferrer">Report an issue</a></li>
+          <li><a href="https://github.com/ebalderasr/ysi-processor/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a></li>
+          <li class="sig-cite"><button type="button" aria-expanded="false" aria-controls="sig-citation" data-sig-cite>Cite</button></li>
+        </ul>
+      </nav>
+      <div id="sig-citation" class="sig-citation" hidden>
+        <p>Balderas Ramírez, E. <em>YSI Processor: replicate quality control and statistics for YSI 2950 BioSample exports</em> [Computer software]. https://github.com/ebalderasr/ysi-processor</p>
+        <button type="button" data-sig-copy>Copy</button>
+        <a href="CITATION.cff" download>CITATION.cff</a>
+      </div>
     </div>
   </footer>
+  <!-- /hostcell:footer -->
 
+  <dialog id="hc-about" class="md-modal intro-modal" aria-labelledby="hc-about-title">
+    <div class="md-modal-header">
+      <h2 id="hc-about-title">What is YSI Processor?</h2>
+      <button type="button" class="icon-btn" data-hc-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="md-modal-body">
+      <p class="intro-lead">YSI Processor turns BioSample exports into replicate statistics and discard recommendations, so you can decide which metabolite readings need another look.</p>
+      <h3>Questions it helps you answer</h3>
+      <ul class="intro-questions">
+        <li>How consistent are my replicates?<span>CV (%)</span></li>
+        <li>Which reading should I inspect?<span>Outlier flags</span></li>
+        <li>What should I report after review?<span>Mean ± SD</span></li>
+      </ul>
+      <div class="intro-pair">
+        <div><h3>You bring</h3><p>One or more YSI 2950 BioSample CSV exports with batch, well, plate, analyte and concentration columns.</p></div>
+        <div><h3>You get</h3><p>Raw and cleaned statistics, a per-well results table, replicate annotations and four CSV exports. Processing happens locally in your browser.</p></div>
+      </div>
+    </div>
+    <div class="md-modal-footer"><button type="button" class="btn-md-outlined" data-hc-close>Close</button><button type="button" class="btn-md-primary" data-hc-dialog="hc-how">How it works</button></div>
+  </dialog>
+  <dialog id="hc-how" class="md-modal intro-modal" aria-labelledby="hc-how-title">
+    <div class="md-modal-header">
+      <h2 id="hc-how-title">How it works</h2>
+      <button type="button" class="icon-btn" data-hc-close aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="md-modal-body">
+      <p class="intro-lead">Compare replicates of the same batch, well and analyte, then recompute the statistics after the recommended discard.</p>
+      <ol class="intro-steps">
+        <li><strong>Group readings.</strong> Plate sequences within the same batch contribute to the same replicate group. Negative and nonnumeric concentrations are excluded.</li>
+        <li><strong>Check variability.</strong> Compute the mean, sample standard deviation and CV. Outlier tests require at least three replicates.</li>
+        <li><strong>Combine signals.</strong> Modified Z, IQR and leave-one-out CV identify candidate outliers. The consensus setting controls how many signals are needed.</li>
+        <li><strong>Review and export.</strong> At most one replicate per group is recommended for discard. Cleaned results exclude it; annotated measurements retain every analyzed reading.</li>
+      </ol>
+      <details class="method-details">
+        <summary>Equations and criteria</summary>
+        <dl class="method-equations">
+          <dt>Coefficient of variation</dt><dd>CV = |sample SD / mean| × 100. Undefined when the mean is near zero or fewer than two readings are available.</dd>
+          <dt>Modified Z-score</dt><dd>Flag if |0.6745 × (value − median) / MAD| exceeds the threshold. No modified Z flag is raised when MAD = 0.</dd>
+          <dt>IQR fence</dt><dd>Flag values outside Q1 − k × IQR or Q3 + k × IQR, when IQR &gt; 0.</dd>
+          <dt>Leave-one-out CV</dt><dd>Flag candidates whose removal gives the greatest positive CV improvement and brings CV below the threshold.</dd>
+          <dt>Consensus</dt><dd>If several replicates qualify, select by signal count, CV improvement, then absolute deviation from the median.</dd>
+        </dl>
+      </details>
+    </div>
+    <div class="md-modal-footer"><button type="button" class="btn-md-outlined" data-hc-close>Close</button></div>
+  </dialog>
+  <div id="toast-region" class="toasts" role="status" aria-live="polite"></div>
+  <script src="assets/brand/hostcell.js"></script>
+  <script src="assets/brand/signature.js"></script>
   <script src="assets/app.js"></script>
 </body>
 </html>

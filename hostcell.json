@@ -1,0 +1,9 @@
+{
+  "name": "YSI Processor",
+  "subtitle": "Replicate QC",
+  "subtitle_more": "for YSI 2950 BioSample exports",
+  "repo": "ysi-processor",
+  "citation": "YSI Processor: replicate quality control and statistics for YSI 2950 BioSample exports",
+  "mark": "assets/brand/ysi-mark.svg",
+  "steps": [["step-setup", "Setup"], ["step-results", "Results"]]
+}

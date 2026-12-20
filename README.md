@@ -1,6 +1,6 @@
 <div align="center">
 
-# YSI Processor Live
+# YSI Processor
 
 ### Replicate QC and statistics for YSI 2950 BioSample exports
 
@@ -10,11 +10,11 @@
 
 <br>
 
-[![Stack](https://img.shields.io/badge/Stack-HTML_·_CSS_·_JavaScript-F97316?style=for-the-badge)]()
-[![Mode](https://img.shields.io/badge/Mode-Runs_in_the_browser-0F766E?style=for-the-badge)]()
+[![Stack](https://img.shields.io/badge/Stack-HTML_·_CSS_·_JavaScript-1a73e8?style=for-the-badge)]()
+[![Mode](https://img.shields.io/badge/Mode-Runs_in_the_browser-1557b0?style=for-the-badge)]()
 [![Engine](https://img.shields.io/badge/Engine-Python_CLI_available-155E75?style=for-the-badge)]()
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](./LICENSE)
-[![Part of](https://img.shields.io/badge/Part_of-Host_Cell_Lab_Suite-b45309?style=for-the-badge)](https://github.com/ebalderasr)
+[![Part of](https://img.shields.io/badge/Part_of-HostCell_Lab_Suite-1a73e8?style=for-the-badge)](https://github.com/ebalderasr)
 
 </div>
 
@@ -32,6 +32,10 @@ YSI Processor is a **live web app for analyzing YSI 2950 BioSample exports** dir
 It is designed for routine metabolite review in CHO and other mammalian cell culture workflows, particularly when glucose, lactate, glutamine, and glutamate readings drive feeding decisions or process tracking.
 
 Everything runs locally in the browser. No data leaves your machine.
+
+The interface uses the shared HostCell design kit from Clonalyzer 2, with
+separate **Setup** and **Results** steps. See the [desktop and mobile previews](docs/screenshots/README.md)
+and the [project review](docs/review.md) for validation and known differences between the web and CLI engines.
 
 ---
 
@@ -91,7 +95,8 @@ The **Results** panel shows one row per well with column groups per analyte (Glu
 - `CV%` — highlighted in red if above threshold
 - `Status` — color-coded badge
 
-Rows with FAIL or REVIEW status appear first. The table can be copied for direct pasting into Excel.
+Wells are ordered by batch and well. The table can be copied for direct pasting into Excel.
+Undefined SD and CV values appear as a dash and remain blank when copied.
 
 ### 5. Exports
 
@@ -110,11 +115,15 @@ Rows with FAIL or REVIEW status appear first. The table can be copied for direct
 
 Open **[ebalderasr.github.io/ysi-processor](https://ebalderasr.github.io/ysi-processor/)** in any modern browser.
 
-1. Set QC thresholds if needed (CV%, Modified Z, IQR multiplier, Consensus signals)
-2. Drop one or more `BioSample*.csv` files onto the dropzone
-3. Click **Process Files**
-4. Review the KPI strip, Results pivot table, Variability Snapshot chart, and Flagged Replicates table
-5. Copy the pivot table for Excel or download individual CSV exports
+1. In **Setup**, drop one or more `BioSample*.csv` files onto the upload area.
+2. Set the CV threshold if needed. Modified Z, IQR and consensus settings are under **Advanced settings**.
+3. Click **Analyze files** to open **Results**.
+4. Review the per-well results, variability and flagged replicates. Expand the annotated measurements for the full audit.
+5. Copy the results for Excel or download the summary, measurements, outliers or file manifest as CSV.
+6. Use **Edit setup** to return without losing your files. Changing files or thresholds requires a new analysis.
+
+The **CSV format reference** includes required and optional columns and a downloadable
+header-only template. The header buttons explain the purpose and statistical criteria.
 
 No installation required. Files are processed entirely in your browser session.
 
@@ -122,7 +131,10 @@ No installation required. Files are processed entirely in your browser session.
 
 ### Option 2 — Python CLI (local, batch processing)
 
-The `ysi_toolkit` package provides a full Python backend with the same analysis logic. Useful for batch processing, integration into pipelines, or running from scripts.
+The `ysi_toolkit` package provides a Python command-line processor for batch processing
+and pipelines. Its current grouping also includes `PlateSequenceName`, so it can
+produce different results from the web app when replicates span multiple plates.
+See [known engine differences](docs/review.md#diferencias-previas-entre-motores).
 
 **Requirements**
 
@@ -200,7 +212,7 @@ results/
 
 | Column | Accepted aliases | Use |
 |---|---|---|
-| `CompletionState` | `Status`, `ResultState` | If present, only `Complete` rows are used |
+| `CompletionState` | `Status`, `ResultState` | If complete readings exist, use only those rows |
 | `Units` | `Unit`, `MeasurementUnits` | Displayed in analyte column headers |
 | `LocalCompletionTime` | `DateTime`, `Timestamp` | Included in exports |
 | `Errors` | `Error`, `ErrorMessage` | Included in manifest |
@@ -231,7 +243,7 @@ PlateauSlope, Temperature, Errors
 | **CV chart** | Variability snapshot for the top 20 wells |
 | **Copy for Excel** | Pivot table copied as tab-separated text |
 | **Four CSV exports** | Summary · Measurements · Outliers · Manifest |
-| **Python CLI** | Same analysis engine available as a local command-line tool |
+| **Python CLI** | Independent batch processor; see the documented grouping differences |
 
 ---
 
@@ -242,7 +254,8 @@ ysi-processor/
 ├── index.html              ← GitHub Pages entry point
 ├── assets/
 │   ├── app.js              ← in-browser parser, analysis, rendering, export
-│   └── styles.css          ← live app styles
+│   ├── styles.css          ← YSI screen styles
+│   └── brand/              ← shared HostCell kit and YSI mark
 ├── ysi_toolkit/            ← Python analysis engine
 │   ├── analysis.py         ← replicate grouping, outlier detection, summary
 │   ├── pipeline.py         ← batch processing pipeline
@@ -252,8 +265,10 @@ ysi-processor/
 │   └── reporting.py        ← HTML report and chart generation
 ├── ysi_processor.py        ← CLI entry point
 ├── requirements.txt
-├── demo_input/             ← sample input files
-└── demo_output/            ← sample output files
+├── hostcell.json           ← shared header/footer configuration
+├── CITATION.cff
+├── docs/                   ← project review and screenshots
+└── tests/                  ← Python tests and browser smoke checks
 ```
 
 ---

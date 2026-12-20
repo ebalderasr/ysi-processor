@@ -39,12 +39,20 @@ const METADATA_COLUMNS = [
 const state = {
   files: [],
   outputs: null,
+  revision: 0,
+  processing: false,
 };
 
 const dom = {
   fileInput: document.getElementById("file-input"),
   processButton: document.getElementById("process-button"),
-  loadDemoButton: document.getElementById("load-demo-button"),
+  setupForm: document.getElementById("setup-form"),
+  setupSection: document.getElementById("setup-section"),
+  resultsSection: document.getElementById("results-section"),
+  stepSetup: document.getElementById("step-setup"),
+  stepResults: document.getElementById("step-results"),
+  formatToggle: document.getElementById("format-toggle"),
+  csvSpec: document.getElementById("csv-spec"),
   fileList: document.getElementById("file-list"),
   statusBox: document.getElementById("status-box"),
   manifestPreview: document.getElementById("manifest-preview"),
@@ -53,8 +61,7 @@ const dom = {
   modzThreshold: document.getElementById("modz-threshold"),
   iqrMultiplier: document.getElementById("iqr-multiplier"),
   consensusFlags: document.getElementById("consensus-flags"),
-  kpiPanel: document.getElementById("kpi-panel"),
-  kpiGrid: document.getElementById("kpi-grid"),
+  runSummary: document.getElementById("run-summary"),
   chartPanel: document.getElementById("chart-panel"),
   cvChart: document.getElementById("cv-chart"),
   flagsPanel: document.getElementById("flags-panel"),
@@ -72,8 +79,31 @@ const dom = {
 
 function initializeApp() {
   dom.fileInput.addEventListener("change", (event) => setFiles(Array.from(event.target.files || [])));
-  dom.processButton.addEventListener("click", processFiles);
-  dom.loadDemoButton.addEventListener("click", loadDemoGuide);
+  dom.setupForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    processFiles();
+  });
+  dom.setupForm.addEventListener("invalid", (event) => {
+    const details = event.target.closest("details");
+    if (details) details.open = true;
+  }, true);
+  [dom.cvThreshold, dom.modzThreshold, dom.iqrMultiplier, dom.consensusFlags].forEach((input) => {
+    input.addEventListener("input", () => {
+      invalidateOutputs();
+      updateStatus(state.files.length ? "Settings changed. Analyze files to update results." : "Choose your BioSample files to begin.");
+    });
+  });
+  dom.stepSetup.addEventListener("click", () => showStep("setup"));
+  dom.stepResults.addEventListener("click", () => showStep("results"));
+  document.getElementById("edit-setup").addEventListener("click", () => showStep("setup"));
+  dom.formatToggle.addEventListener("click", () => setFormatOpen(dom.csvSpec.hidden));
+  document.getElementById("download-template").addEventListener("click", () => {
+    const columns = ["PlateSequenceName", "BatchName", "WellId", "ChemistryId", "Concentration", "Units", "CompletionState"];
+    downloadCsv(columns.join(",") + "\n", "BioSample-template.csv");
+  });
+  document.getElementById("measurements-link").addEventListener("click", () => {
+    dom.measurementsDetails.open = true;
+  });
   dom.downloadSummary.addEventListener("click", () => downloadOutput("summary", "ysi_summary.csv"));
   dom.downloadMeasurements.addEventListener("click", () => downloadOutput("measurements", "ysi_measurements_annotated.csv"));
   dom.downloadOutliers.addEventListener("click", () => downloadOutput("outliers", "ysi_outliers.csv"));
@@ -83,69 +113,128 @@ function initializeApp() {
   ["dragenter", "dragover"].forEach((eventName) => {
     dom.dropzone.addEventListener(eventName, (event) => {
       event.preventDefault();
-      dom.dropzone.classList.add("dragging");
+      dom.dropzone.classList.add("drag-over");
     });
   });
   ["dragleave", "drop"].forEach((eventName) => {
     dom.dropzone.addEventListener(eventName, (event) => {
       event.preventDefault();
-      dom.dropzone.classList.remove("dragging");
+      dom.dropzone.classList.remove("drag-over");
     });
   });
   dom.dropzone.addEventListener("drop", (event) => {
-    const files = Array.from(event.dataTransfer?.files || []).filter((file) => file.name.toLowerCase().endsWith(".csv"));
+    const files = Array.from(event.dataTransfer?.files || []);
     setFiles(files);
   });
 }
 
 function setFiles(files) {
+  invalidateOutputs();
+  clearColumnIssues();
+  dom.dropzone.classList.remove("dz-invalid", "dz-ready");
+  if (files.some((file) => !file.name.toLowerCase().endsWith(".csv"))) {
+    state.files = [];
+    dom.fileInput.value = "";
+    dom.fileList.replaceChildren();
+    dom.processButton.disabled = true;
+    dom.dropzone.classList.add("dz-invalid");
+    updateStatus("Choose CSV files exported from YSI BioSample.", true);
+    return;
+  }
   state.files = files;
+  dom.processButton.disabled = !files.length || state.processing;
   dom.fileList.innerHTML = "";
   if (!files.length) {
     dom.fileList.textContent = "";
-    updateStatus("Waiting for BioSample files.");
+    updateStatus("Choose your BioSample files to begin.");
     return;
   }
 
   files.forEach((file) => {
-    const chip = document.createElement("span");
+    const chip = document.createElement("li");
     chip.className = "file-chip";
-    chip.textContent = `${file.name} (${formatNumber(file.size / 1024, 1)} KB)`;
+    const name = document.createElement("span");
+    name.textContent = file.name;
+    const size = document.createElement("span");
+    size.className = "file-size";
+    size.textContent = `${formatNumber(file.size / 1024, 1)} KB`;
+    chip.append(name, size);
     dom.fileList.appendChild(chip);
   });
-  updateStatus(`${files.length} file(s) ready for processing.`);
+  dom.dropzone.classList.add("dz-ready");
+  updateStatus("Ready to analyze.");
 }
 
-function loadDemoGuide() {
-  dom.manifestPreview.innerHTML = `
-    <strong>Expected YSI export pattern</strong><br>
-    Use one or more files named <code>BioSample*.csv</code>.<br>
-    Required fields: <code>PlateSequenceName</code>, <code>BatchName</code>, <code>WellId</code>, <code>ChemistryId</code>, <code>Concentration</code>.
-  `;
+function invalidateOutputs() {
+  state.revision += 1;
+  state.outputs = null;
+  dom.stepResults.disabled = true;
+}
+
+function showStep(step) {
+  const results = step === "results";
+  if (results && !state.outputs) return;
+  dom.setupSection.hidden = results;
+  dom.resultsSection.hidden = !results;
+  [dom.stepSetup, dom.stepResults].forEach((button) => button.removeAttribute("aria-current"));
+  (results ? dom.stepResults : dom.stepSetup).setAttribute("aria-current", "step");
+  window.scrollTo(0, 0);
+  (results ? document.getElementById("results-heading") : dom.fileInput).focus({ preventScroll: true });
+}
+
+function setFormatOpen(open) {
+  dom.csvSpec.hidden = !open;
+  dom.formatToggle.setAttribute("aria-expanded", String(open));
+}
+
+function clearColumnIssues() {
+  document.querySelectorAll("[data-column]").forEach((row) => row.classList.remove("is-missing"));
+}
+
+function markColumnIssues(rows) {
+  const headers = Object.keys(rows[0] || {});
+  let missing = false;
+  document.querySelectorAll("[data-column]").forEach((row) => {
+    const absent = !REQUIRED_COLUMN_ALIASES[row.dataset.column].some((alias) => headers.includes(alias));
+    row.classList.toggle("is-missing", absent);
+    missing ||= absent;
+  });
+  if (missing) setFormatOpen(true);
 }
 
 async function processFiles() {
+  if (state.processing || !dom.setupForm.reportValidity()) return;
   if (!state.files.length) {
-    updateStatus("Choose at least one BioSample CSV file first.");
+    updateStatus("Choose at least one BioSample CSV file first.", true);
     return;
   }
 
+  const revision = state.revision;
+  const files = [...state.files];
+  state.processing = true;
+  dom.processButton.disabled = true;
+  dom.setupForm.setAttribute("aria-busy", "true");
   updateStatus("Reading files and computing replicate QC...");
   try {
     const config = getConfig();
     const rawRows = [];
-    for (const file of state.files) {
+    for (const file of files) {
       const text = await file.text();
       const rows = parseCsv(text).map((row) => ({ ...row, SourceFile: file.name }));
       rawRows.push(...rows);
     }
+    if (revision !== state.revision) return;
 
     if (!rawRows.length) {
       throw new Error("The selected files do not contain any data rows.");
     }
 
+    markColumnIssues(rawRows);
     const columns = resolveColumns(rawRows);
     const measurements = prepareMeasurements(rawRows, columns);
+    if (!measurements.length) {
+      throw new Error("No valid measurements found. Check concentrations and completion states in your CSV files.");
+    }
     const annotated = annotateReplicates(measurements, config);
     const summary = buildSummary(annotated, config);
     const outliers = buildOutlierTable(annotated);
@@ -154,9 +243,17 @@ async function processFiles() {
     state.outputs = { measurements: annotated, summary, outliers, manifest, config };
     renderOutputs();
     updateStatus(`Processed ${annotated.length} measurements across ${summary.length} replicate groups.`);
+    dom.stepResults.disabled = false;
+    showStep("results");
   } catch (error) {
-    console.error(error);
-    updateStatus(error.message || "Processing failed.");
+    if (revision !== state.revision) return;
+    dom.dropzone.classList.remove("dz-ready");
+    dom.dropzone.classList.add("dz-invalid");
+    updateStatus(error.message || "Processing failed.", true);
+  } finally {
+    state.processing = false;
+    dom.setupForm.removeAttribute("aria-busy");
+    dom.processButton.disabled = !state.files.length;
   }
 }
 
@@ -169,8 +266,17 @@ function getConfig() {
   };
 }
 
-function updateStatus(message) {
+function updateStatus(message, isError = false) {
   dom.statusBox.textContent = message;
+  dom.statusBox.classList.toggle("is-error", isError);
+}
+
+function showToast(message) {
+  const toast = document.createElement("div");
+  toast.className = "toast-msg";
+  toast.textContent = message;
+  document.getElementById("toast-region").replaceChildren(toast);
+  setTimeout(() => toast.remove(), 4000);
 }
 
 function resolveColumns(rows) {
@@ -429,12 +535,6 @@ function buildManifest(rawRows) {
 function renderOutputs() {
   const { summary, outliers, measurements, manifest, config } = state.outputs;
 
-  dom.kpiPanel.classList.remove("hidden");
-  dom.quickResultsPanel.classList.remove("hidden");
-  dom.chartPanel.classList.remove("hidden");
-  dom.flagsPanel.classList.remove("hidden");
-  dom.measurementsDetails.classList.remove("hidden");
-
   const flaggedGroups = summary.filter((row) => row.ReviewRequired).length;
   const discardCount = summary.reduce((total, row) => total + Number(row.DiscardedReplicateCount || 0), 0);
   const kpis = [
@@ -443,18 +543,28 @@ function renderOutputs() {
     ["Discard recommendations", discardCount],
     ["Measurements", measurements.length],
   ];
-  dom.kpiGrid.innerHTML = "";
-  kpis.forEach(([label, value]) => {
-    const card = document.createElement("div");
-    card.className = "kpi-card";
-    card.innerHTML = `<span class="kpi-label">${label}</span><span class="kpi-value">${value}</span>`;
-    dom.kpiGrid.appendChild(card);
-  });
+  dom.runSummary.innerHTML = kpis.map(([label, value]) =>
+    `<span><strong>${value}</strong> ${label.toLowerCase()}</span>`
+  ).join("");
+  document.getElementById("results-filename").textContent = manifest.map((file) => file.SourceFile).join(", ");
+  document.getElementById("results-config").textContent =
+    `CV ≤ ${config.cvThreshold}% · Modified Z > ${config.modifiedZThreshold} · IQR × ${config.iqrMultiplier} · Consensus ≥ ${config.consensusMinFlags}`;
+  dom.dropzone.classList.remove("dz-invalid");
+  dom.dropzone.classList.add("dz-ready");
 
   renderManifestPreview(manifest);
   renderQuickResults(summary, config);
   renderCvChart(summary, config);
-  renderTable(dom.outliersTable, outliers, { limit: 150 });
+  renderTable(dom.outliersTable, outliers.map((row) => ({
+    Well: row.WellId,
+    Batch: row.BatchName,
+    Analyte: row.ChemistryId,
+    Replicate: row.ReplicateIndex,
+    Concentration: row.Concentration,
+    Signals: row.Reason.replace(" → Discard", ""),
+    Recommendation: row.RecommendedDiscard ? "Discard" : "Review",
+    "Source file": row.SourceFile,
+  })), { limit: 150, emptyMessage: "No flagged replicates." });
   renderTable(dom.measurementsTable, measurements.map(formatMeasurementRow), { limit: 300 });
 }
 
@@ -463,14 +573,12 @@ function renderManifestPreview(manifest) {
     dom.manifestPreview.textContent = "No metadata manifest available.";
     return;
   }
-  const first = manifest[0];
-  dom.manifestPreview.innerHTML = `
-    <strong>${manifest.length} file(s)</strong><br>
-    First file: <code>${escapeHtml(first.SourceFile || "")}</code><br>
-    Rows: <strong>${first.RowCount}</strong><br>
-    Batch: <strong>${escapeHtml(first.BatchName || "n/a")}</strong><br>
-    Plate: <strong>${escapeHtml(first.PlateSequenceName || "n/a")}</strong>
-  `;
+  dom.manifestPreview.innerHTML = manifest.map((file) => `
+    <div class="manifest-file">
+      <p><strong>${escapeHtml(file.SourceFile)}</strong> <span class="field-note">· ${file.RowCount} rows</span></p>
+      <p class="field-note">Batch: ${escapeHtml(file.BatchName || "n/a")} · Plates: ${escapeHtml(file.PlateSequenceName || "n/a")}</p>
+    </div>
+  `).join("");
 }
 
 function renderCvChart(summary, config) {
@@ -478,26 +586,26 @@ function renderCvChart(summary, config) {
     .sort((left, right) => numberOrNegInf(right.RawCVPercent) - numberOrNegInf(left.RawCVPercent))
     .slice(0, 20);
   const threshold = config?.cvThreshold ?? 5;
-  const maxValue = Math.max(threshold * 1.1, ...topRows.flatMap((row) => [Number(row.RawCVPercent) || 0, Number(row.CleanCVPercent) || 0]));
+  const maxValue = Math.max(threshold * 1.1, ...topRows.flatMap((row) => [Number(row.RawCVPercent) || 0, Number(row.CleanCVPercent) || 0])) || 1;
   const thresholdPct = (threshold / maxValue * 100).toFixed(2);
 
   dom.cvChart.innerHTML = "";
   topRows.forEach((row) => {
     const chartRow = document.createElement("div");
     chartRow.className = "chart-bar-row";
-    const label = `${row.WellId} · ${row.ChemistryId} · ${row.PlateSequenceName} · ${row.BatchName}`;
+    const label = `${row.WellId} · ${row.ChemistryId} · ${row.BatchName}`;
     const rawPct = Math.max(0, Number(row.RawCVPercent) || 0) / maxValue * 100;
     const cleanPct = Math.max(0, Number(row.CleanCVPercent) || 0) / maxValue * 100;
     chartRow.innerHTML = `
-      <div class="chart-label">${escapeHtml(label)}</div>
-      <div class="bar-track" title="Raw CV: ${row.RawCVPercent}%">
+      <div class="chart-label" title="${escapeHtml(row.PlateSequenceNames)}">${escapeHtml(label)}</div>
+      <div class="bar-line"><div class="bar-track">
         <div class="bar-fill raw" style="width:${rawPct}%"></div>
         <div class="bar-track-threshold" style="left:${thresholdPct}%"></div>
-      </div>
-      <div class="bar-track" title="Cleaned CV: ${row.CleanCVPercent}%">
+      </div><span class="bar-value" aria-label="Raw CV">${Number.isFinite(row.RawCVPercent) ? row.RawCVPercent.toFixed(2) + "%" : "—"}</span></div>
+      <div class="bar-line"><div class="bar-track">
         <div class="bar-fill clean" style="width:${cleanPct}%"></div>
         <div class="bar-track-threshold" style="left:${thresholdPct}%"></div>
-      </div>
+      </div><span class="bar-value" aria-label="Cleaned CV">${Number.isFinite(row.CleanCVPercent) ? row.CleanCVPercent.toFixed(2) + "%" : "—"}</span></div>
     `;
     dom.cvChart.appendChild(chartRow);
   });
@@ -528,9 +636,9 @@ function formatMeasurementRow(row) {
 }
 
 function renderTable(table, rows, options = {}) {
-  const { rawHtml = false, limit = 200 } = options;
+  const { rawHtml = false, limit = 200, emptyMessage = "No data available." } = options;
   if (!rows.length) {
-    table.innerHTML = "<thead><tr><th>No rows</th></tr></thead><tbody><tr><td>No data available.</td></tr></tbody>";
+    table.innerHTML = `<thead><tr><th>Review</th></tr></thead><tbody><tr><td>${escapeHtml(emptyMessage)}</td></tr></tbody>`;
     return;
   }
   const truncated = rows.length > limit;
@@ -548,7 +656,7 @@ function renderTable(table, rows, options = {}) {
     return `<tr>${cells}</tr>`;
   }).join("");
   const truncationNote = truncated
-    ? `<tfoot><tr><td colspan="${columns.length}" style="text-align:center;font-style:italic;color:#888;">Showing ${limit} of ${rows.length} rows. Download the CSV for the full dataset.</td></tr></tfoot>`
+    ? `<tfoot><tr><td colspan="${columns.length}" class="table-note">Showing ${limit} of ${rows.length} rows. Download the CSV for the full dataset.</td></tr></tfoot>`
     : "";
   table.innerHTML = `${thead}<tbody>${tbodyRows}</tbody>${truncationNote}`;
 }
@@ -558,14 +666,17 @@ function downloadOutput(kind, fileName) {
     return;
   }
   const rows = state.outputs[kind];
-  const csv = toCsv(rows);
+  downloadCsv(toCsv(rows), fileName);
+}
+
+function downloadCsv(csv, fileName) {
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = fileName;
   anchor.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function toCsv(rows) {
@@ -756,7 +867,8 @@ function statusLabel(row) {
 function statusBadgeHtml(row) {
   const label = statusLabel(row);
   const cls = { PASS: "status-pass", FAIL: "status-fail", CLEANED: "status-cleaned", REVIEW: "status-review" }[label];
-  return `<span class="status-badge ${cls}">${label}</span>`;
+  const display = label[0] + label.slice(1).toLowerCase();
+  return `<span class="status-badge ${cls}">${display}</span>`;
 }
 
 function rowStatusClass(row) {
@@ -842,23 +954,23 @@ function renderQuickResults(summary, config) {
     // Worst status across all chemistries determines row highlight
     const statusOrders = sortedChemistries.map((c) => data[c] ? statusOrder(data[c]) : 3);
     const worstOrder = Math.min(...statusOrders);
-    const rowCls = ["row-fail", "row-review", "row-cleaned", "row-pass"][worstOrder] ?? "row-pass";
+    const rowCls = ["row-fail", "row-cleaned", "row-review", "row-pass"][worstOrder] ?? "row-pass";
 
     const metaCells = [
       `<td class="well-id-cell"><strong>${escapeHtml(meta.WellId)}</strong></td>`,
       `<td>${escapeHtml(meta.BatchName)}</td>`,
-      `<td class="plates-cell">${escapeHtml(meta.PlateSequenceNames || "")}</td>`,
+      `<td class="plates-cell" title="${escapeHtml(meta.PlateSequenceNames || "")}">${escapeHtml(meta.PlateSequenceNames || "")}</td>`,
     ].join("");
 
     const chemCells = sortedChemistries.map((chem, ci) => {
       const row = data[chem];
       const borderAttr = ci > 0 ? ` class="chem-col-first"` : "";
       if (!row) {
-        return `<td${borderAttr} class="no-data" colspan="4">—</td>`;
+        return `<td class="no-data${ci > 0 ? " chem-col-first" : ""}" colspan="4">—</td>`;
       }
-      const cleanMean = Number(row.CleanMean);
-      const cleanStd = Number(row.CleanStd);
-      const cleanCV = Number(row.CleanCVPercent);
+      const cleanMean = row.CleanMean;
+      const cleanStd = row.CleanStd;
+      const cleanCV = row.CleanCVPercent;
       const meanCell = Number.isFinite(cleanMean) ? cleanMean.toFixed(4) : "—";
       const sdCell = Number.isFinite(cleanStd) ? cleanStd.toFixed(4) : "—";
       const cvCell = Number.isFinite(cleanCV)
@@ -899,9 +1011,9 @@ function copyResultsTable() {
         cols.push("", "", "", "");
       } else {
         cols.push(
-          Number.isFinite(Number(row.CleanMean)) ? Number(row.CleanMean).toFixed(4) : "",
-          Number.isFinite(Number(row.CleanStd)) ? Number(row.CleanStd).toFixed(4) : "",
-          Number.isFinite(Number(row.CleanCVPercent)) ? Number(row.CleanCVPercent).toFixed(2) : "",
+          Number.isFinite(row.CleanMean) ? row.CleanMean.toFixed(4) : "",
+          Number.isFinite(row.CleanStd) ? row.CleanStd.toFixed(4) : "",
+          Number.isFinite(row.CleanCVPercent) ? row.CleanCVPercent.toFixed(2) : "",
           statusLabel(row),
         );
       }
@@ -910,14 +1022,14 @@ function copyResultsTable() {
   });
 
   const text = [headerCols.join("\t"), ...rows].join("\n");
-  const btn = dom.copyResultsBtn;
-  const orig = btn.textContent;
+  if (!navigator.clipboard) {
+    showToast("Clipboard is unavailable. Download the summary CSV instead.");
+    return;
+  }
   navigator.clipboard.writeText(text).then(() => {
-    btn.textContent = "Copied!";
-    setTimeout(() => { btn.textContent = orig; }, 2000);
+    showToast("Results copied for Excel.");
   }).catch(() => {
-    btn.textContent = "Copy failed";
-    setTimeout(() => { btn.textContent = orig; }, 2000);
+    showToast("Could not copy. Download the summary CSV instead.");
   });
 }
 

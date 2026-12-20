@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below and record the exact commit or release used."
+type: software
+title: "YSI Processor: replicate quality control and statistics for YSI 2950 BioSample exports"
+authors:
+  - family-names: "Balderas Ramírez"
+    given-names: "Emiliano"
+repository-code: "https://github.com/ebalderasr/ysi-processor"
+url: "https://ebalderasr.github.io/ysi-processor/"
+license: MIT
+abstract: >-
+  Browser-based software for reviewing replicate measurements from YSI 2950
+  BioSample exports, recommending outliers for discard, and exporting raw
+  and cleaned statistics. A Python command-line processor is also available.

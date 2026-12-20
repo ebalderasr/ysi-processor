@@ -7,6 +7,8 @@ env/
 # Python cache
 __pycache__/
 *.pyc
+.pytest_cache/
+node_modules/
 
 # YSI raw data (optional, but good practice so you don't commit big CSVs by accident)
 BioSample*.csv
