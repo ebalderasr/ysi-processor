@@ -1,0 +1,11 @@
+/* Local illustration; the shared HostCell footer stays synchronized. */
+.sig [data-ysi-plate] { display: block; width: 100%; }
+.ysi-rack-animation { display: block; width: 100%; overflow: visible; }
+.ysi-rack-animation text { font-family: inherit; text-anchor: middle; font-variant-numeric: tabular-nums; }
+.ysi-stage-labels { fill: var(--sig-text); font-size: 13px; font-weight: 600; }
+.ysi-rack-outline, .ysi-chart-axis { fill: none; stroke: #7f939b; stroke-width: 1; }
+.ysi-well { stroke-width: 1; }
+.ysi-position-label { fill: var(--sig-muted); font-size: 9px; }
+.ysi-reading { font-size: 19px; font-weight: 500; }
+.ysi-mean-value { font-size: 13px; font-weight: 500; }
+.ysi-group-label { font-size: 11px; }

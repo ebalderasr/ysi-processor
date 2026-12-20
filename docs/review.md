@@ -9,7 +9,8 @@ No hay compilación, traducción dinámica ni service worker.
 
 El rediseño aplica el sistema de Clonalyzer-2: superficies blancas, fondo
 `#f6f8fb`, acento azul `#1a73e8`, tipografía del sistema y controles del kit.
-La cabecera y el pie se generan desde la referencia, incluida su animación.
+La cabecera y el pie se generan desde la referencia. La ilustración del pie
+se adapta al procesamiento de réplicas de YSI por petición del autor.
 El logo es una Y abierta con dos lecturas convergentes.
 La publicación fue autorizada por el autor en esta sesión.
 
@@ -71,7 +72,9 @@ placas. La prueba web verifica ambos modos y la separación entre archivos y pla
 - Chromium: anchos de 1440, 900, 610 y 390 px sin desbordamiento horizontal de página.
   Las tablas mantienen su propio desplazamiento.
 - Diálogos: apertura, transición, cierre con botón, Escape y fondo.
-- Pie: cita, copia, tres gráficas, pausa y preferencia de movimiento reducido.
+- Pie: cita, copia, placa R24 → nueve valores → tres barras de media, pausa y
+  preferencia de movimiento reducido. Las tres réplicas de cada grupo conservan
+  el color gris, cian o violeta durante la transformación.
 - Ningún error de consola ni solicitud externa durante la prueba local.
 - `hostcell_sync.py --check`: kit, cabecera, pie y logo conformes a la referencia.
 
@@ -91,6 +94,17 @@ python3 scripts/hostcell_sync.py ../ysi-processor --check
 No editar los cuatro archivos compartidos de `assets/brand` ni el contenido
 entre marcadores `hostcell:header` / `hostcell:footer`. La configuración está
 en `hostcell.json` y los estilos propios en `assets/styles.css`.
+
+La animación propia de YSI está en `assets/ysi-footer.js` y `assets/ysi-footer.css`.
+El script se carga antes de `signature.js` y monta la ilustración en el contenedor
+del pie, desactivando allí el renderizador predeterminado. El kit y sus controles
+de cita permanecen idénticos al original y pasan la comprobación de sincronización.
+Se usa una R24 de tres filas por ocho posiciones: nueve pozos ocupados en tres
+triplicados y quince vacíos. El ciclo de 12.5 s convierte los pozos en lecturas,
+reúne cada triplicado en su media y reinicia; la paleta, las transiciones cúbicas y
+el desfase entre grupos siguen el estilo de Clonalyzer. Con movimiento reducido
+se muestra la placa quieta. Fuera de pantalla o con la pestaña oculta se pausa.
+Los números son ilustrativos y no utilizan archivos cargados.
 
 ## Ejecutar las pruebas
 

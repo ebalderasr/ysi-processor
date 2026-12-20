@@ -275,7 +275,77 @@ async function main() {
     assert.equal(await page.locator("[data-sig-toggle]").getAttribute("aria-label"), "Play animation");
     await page.locator("[data-sig-toggle]").click();
     assert.equal(await page.locator("[data-sig-toggle]").getAttribute("aria-label"), "Pause animation");
-    assert.equal(await page.locator(".sig-plot").count(), 3);
+    assert.equal(await page.locator(".ysi-well").count(), 24);
+    assert.equal(await page.locator(".ysi-filled-well").count(), 9);
+    assert.equal(await page.locator(".ysi-reading").count(), 9);
+    assert.equal(await page.locator(".ysi-mean-bar").count(), 3);
+
+    // Run the footer clock deterministically through wells → readings → means.
+    const motionPage = await context.newPage();
+    motionPage.on("pageerror", error => errors.push(error.message));
+    await motionPage.clock.install();
+    await motionPage.emulateMedia({ reducedMotion: "no-preference" });
+    await motionPage.goto(`http://127.0.0.1:${server.address().port}/`);
+    await motionPage.locator("[data-ysi-plate]").scrollIntoViewIfNeeded();
+    await motionPage.clock.runFor(2000);
+    const animation = motionPage.locator("[data-ysi-plate]");
+    const rack = motionPage.locator(".ysi-rack");
+    const readings = motionPage.locator(".ysi-reading");
+    const meanBars = motionPage.locator(".ysi-mean-bar");
+    const opacities = (locator) => locator.evaluateAll(nodes => nodes.map(node => Number(node.getAttribute("opacity"))));
+    async function footerCapture(name) {
+      if (capture) {
+        await fs.mkdir(shots, { recursive: true });
+        await motionPage.locator(".sig").screenshot({ path: path.join(shots, name), animations: "disabled" });
+      }
+    }
+    assert(Number(await rack.getAttribute("opacity")) > .99);
+    assert((await opacities(motionPage.locator(".ysi-filled-well"))).every(value => value > .99));
+    assert((await opacities(readings)).every(value => value === 0));
+    const colors = await motionPage.locator(".ysi-replicate").evaluateAll(nodes => nodes.map(node => node.getAttribute("fill")));
+    assert.deepEqual(colors, ["#a3b3b8", "#5cd6e9", "#b68cf5"].flatMap(color => [color, color, color]));
+    assert.equal(await motionPage.locator(".ysi-well[stroke='#7f939b']").count(), 15);
+    await footerCapture("06-footer-r24.png");
+    await motionPage.clock.runFor(4000);
+    assert.equal(Number(await rack.getAttribute("opacity")), 0);
+    assert((await opacities(readings)).every(value => value > .99));
+    assert.deepEqual(await readings.allTextContents(), ["1.8", "2.0", "2.2", "3.6", "3.9", "4.2", "2.7", "3.0", "3.3"]);
+    await footerCapture("07-footer-readings.png");
+    await motionPage.clock.runFor(4000);
+    assert((await opacities(readings)).every(value => value === 0));
+    const heights = await meanBars.evaluateAll(nodes => nodes.map(node => Number(node.getAttribute("height"))));
+    [2.0, 3.9, 3.0].forEach((mean, i) => assert(Math.abs(heights[i] - mean * 68 / 4.5) < .01));
+    assert.deepEqual(await meanBars.evaluateAll(nodes => nodes.map(node => node.getAttribute("fill"))), ["#a3b3b8", "#5cd6e9", "#b68cf5"]);
+    assert.deepEqual(await motionPage.locator(".ysi-mean-value").allTextContents(), ["2.0", "3.9", "3.0"]);
+    await footerCapture("08-footer-means.png");
+    await motionPage.locator("[data-sig-toggle]").click();
+    const paused = await animation.innerHTML();
+    await motionPage.clock.runFor(2000);
+    assert.equal(await animation.innerHTML(), paused);
+    await motionPage.locator("[data-sig-toggle]").click();
+    await motionPage.clock.runFor(3000);
+    assert(Number(await rack.getAttribute("opacity")) > .99, "Animation restarts at the R24 rack");
+    await motionPage.emulateMedia({ reducedMotion: "reduce" });
+    await motionPage.locator("[data-sig-toggle]").waitFor({ state: "hidden" });
+    const still = await animation.innerHTML();
+    await motionPage.clock.runFor(4000);
+    assert.equal(await animation.innerHTML(), still);
+    assert(Number(await rack.getAttribute("opacity")) > .99);
+    assert.equal(await motionPage.locator("[data-sig-toggle]").isVisible(), false);
+    await motionPage.emulateMedia({ reducedMotion: "no-preference" });
+    await motionPage.locator("[data-sig-toggle]").waitFor({ state: "visible" });
+    await motionPage.setViewportSize({ width: 1440, height: 400 });
+    await motionPage.evaluate(() => window.scrollTo(0, 0));
+    assert(await animation.evaluate(node => node.getBoundingClientRect().top >= innerHeight));
+    await motionPage.clock.runFor(200);
+    const offscreen = await animation.innerHTML();
+    await motionPage.clock.runFor(6000);
+    assert.equal(await animation.innerHTML(), offscreen, "Off-screen animation stays paused");
+    for (const width of [1440, 900, 610, 390]) {
+      await motionPage.setViewportSize({ width, height: 1000 });
+      assert.equal(await motionPage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    }
+    await motionPage.close();
     assert.equal(requests.some(url => !url.startsWith("http://127.0.0.1:")), false);
     assert.deepEqual(errors, []);
 
