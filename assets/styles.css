@@ -25,6 +25,28 @@ button { cursor: pointer; }
 .setting-field .form-control { max-width: 180px; font-weight: 400; }
 #cv-note { margin-top: 7px; }
 .group-note { margin-top: 16px; font-size: 13px; color: var(--md-text-secondary); }
+.mode-selector { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.mode-selector legend { padding: 0; margin-bottom: 8px; font-weight: 500; }
+.mode-card { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--md-border-strong); border-radius: var(--radius-sm); cursor: pointer; }
+.mode-card.selected { border-color: var(--md-primary); background: var(--md-primary-light); }
+.mode-card:focus-within { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.mode-card input { flex-shrink: 0; margin: 4px 0 0; }
+.mode-card strong, .mode-card > span > span { display: block; }
+.mode-card strong { font-weight: 600; }
+.mode-card > span > span { color: var(--md-text-secondary); font-size: 13px; }
+#qc-settings-group { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--md-border); }
+.correction-settings { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--md-border); }
+.correction-settings summary { font-weight: 500; }
+.correction-settings summary .field-note { margin-left: 6px; font-weight: 400; }
+.correction-toggle { display: flex; gap: 8px; align-items: baseline; margin-top: 16px; }
+#correction-detail { display: grid; gap: 12px; margin-top: 14px; }
+.corr-row, .corr-columns { display: grid; grid-template-columns: minmax(70px, .8fr) minmax(0, 1.5fr) minmax(0, 1fr); gap: 8px; align-items: center; }
+.corr-columns { margin-top: 6px; color: var(--md-text-secondary); font-size: 12px; }
+.corr-row .form-select { padding-inline: 8px 24px; background-position: right 6px center; font-size: 13px; }
+.corr-expected-wrap { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.corr-expected-wrap .form-control { min-width: 0; padding-inline: 6px; }
+.corr-unit { flex-shrink: 0; color: var(--md-text-secondary); font-size: 12px; }
+.form-control:disabled, .form-select:disabled { background-color: var(--md-surface-1); color: var(--md-text-secondary); cursor: default; }
 .advanced-settings { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--md-border); }
 .advanced-settings summary { font-weight: 500; }
 .advanced-fields { display: grid; gap: 14px; margin-top: 16px; }

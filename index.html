@@ -72,14 +72,26 @@
           </section>
           <section class="method-panel" aria-labelledby="qc-heading">
             <div class="card-heading">
-              <h2 id="qc-heading">Quality control</h2>
+              <h2 id="qc-heading">Analysis</h2>
               <button type="button" class="btn-md-text-sm" data-hc-dialog="hc-how">How it works</button>
             </div>
+            <fieldset class="mode-selector">
+              <legend>Analysis mode</legend>
+              <label class="mode-card selected" for="mode-simple">
+                <input type="radio" id="mode-simple" name="analysis-mode" value="simple" checked>
+                <span><strong>Simple grouping</strong><span>Mean, SD and CV. Keep every replicate.</span></span>
+              </label>
+              <label class="mode-card" for="mode-qc">
+                <input type="radio" id="mode-qc" name="analysis-mode" value="qc">
+                <span><strong>Quality control</strong><span>Detect outliers and compute cleaned statistics.</span></span>
+              </label>
+            </fieldset>
+            <p class="group-note">Replicates are grouped within each source file, plate sequence, batch, well and analyte.</p>
+            <div id="qc-settings-group" hidden>
             <label class="setting-field" for="cv-threshold">CV threshold (%)
               <input class="form-control" id="cv-threshold" type="number" min="0" step="any" value="5" required aria-describedby="cv-note">
             </label>
             <p class="field-note" id="cv-note">Groups above this variability are flagged for review.</p>
-            <p class="group-note">Replicates are grouped by batch, well and analyte, across plate sequences.</p>
             <details class="advanced-settings">
               <summary>Advanced settings</summary>
               <div class="advanced-fields">
@@ -93,6 +105,38 @@
                   <input class="form-control" id="consensus-flags" type="number" min="1" max="3" step="1" value="1" required>
                 </label>
                 <p class="field-note">Signals needed to recommend a discard. At most one replicate is discarded per group.</p>
+              </div>
+            </details>
+            </div>
+            <details class="correction-settings">
+              <summary>Control correction <span class="field-note">Optional</span></summary>
+              <label class="correction-toggle"><input id="correction-enabled" type="checkbox">Apply correction from an internal control</label>
+              <div id="correction-detail" hidden>
+                <label class="setting-field" for="correction-well">Control well
+                  <input class="form-control" id="correction-well" type="text" value="R24_A01" required>
+                </label>
+                <div class="corr-columns" aria-hidden="true"><span>Analyte</span><span>Correction</span><span>Expected</span></div>
+                <div class="corr-row" data-analyte="Glucose" data-unit="g/L">
+                  <span class="corr-name">Glucose</span>
+                  <select class="form-select corr-type-select" aria-label="Glucose correction"><option value="multiplicative" selected>Multiplicative</option><option value="additive">Additive</option><option value="none">None</option></select>
+                  <div class="corr-expected-wrap"><input class="form-control corr-expected" type="number" min="0" step="any" value="6" required aria-label="Expected glucose concentration"><span class="corr-unit">g/L</span></div>
+                </div>
+                <div class="corr-row" data-analyte="Lactate" data-unit="g/L">
+                  <span class="corr-name">Lactate</span>
+                  <select class="form-select corr-type-select" aria-label="Lactate correction"><option value="multiplicative">Multiplicative</option><option value="additive" selected>Additive</option><option value="none">None</option></select>
+                  <div class="corr-expected-wrap"><input class="form-control corr-expected" type="number" min="0" step="any" value="0" required aria-label="Expected lactate concentration" disabled><span class="corr-unit"></span></div>
+                </div>
+                <div class="corr-row" data-analyte="Glutamine" data-unit="mM">
+                  <span class="corr-name">Glutamine</span>
+                  <select class="form-select corr-type-select" aria-label="Glutamine correction"><option value="multiplicative" selected>Multiplicative</option><option value="additive">Additive</option><option value="none">None</option></select>
+                  <div class="corr-expected-wrap"><input class="form-control corr-expected" type="number" min="0" step="any" value="6" required aria-label="Expected glutamine concentration"><span class="corr-unit">mM</span></div>
+                </div>
+                <div class="corr-row" data-analyte="Glutamate" data-unit="mM">
+                  <span class="corr-name">Glutamate</span>
+                  <select class="form-select corr-type-select" aria-label="Glutamate correction"><option value="multiplicative">Multiplicative</option><option value="additive">Additive</option><option value="none" selected>None</option></select>
+                  <div class="corr-expected-wrap"><input class="form-control corr-expected" type="number" min="0" step="any" value="0" required aria-label="Expected glutamate concentration" disabled><span class="corr-unit"></span></div>
+                </div>
+                <p class="field-note">Multiplicative: value × (expected / control). Additive: value − control. Available in both modes.</p>
               </div>
             </details>
           </section>
@@ -148,6 +192,7 @@
         <div class="results-file"><strong id="results-filename"></strong><span id="results-config" class="field-note"></span></div>
         <button type="button" id="edit-setup" class="btn-md-outlined"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Edit setup</button>
       </div>
+      <p id="correction-status" hidden role="status"></p>
       <div id="run-summary" class="run-summary" aria-label="Run summary"></div>
       <nav class="result-nav" aria-label="Result sections">
         <a href="#quick-results-panel">Results</a>
@@ -166,6 +211,7 @@
           <button type="button" id="download-measurements" class="btn-md-text-sm">Measurements</button>
           <button type="button" id="download-outliers" class="btn-md-text-sm">Outliers</button>
           <button type="button" id="download-manifest" class="btn-md-text-sm">File manifest</button>
+          <button type="button" id="download-corrected" class="btn-md-text-sm" hidden>Corrected</button>
         </div>
         <div class="table-wrap" role="region" aria-label="Cleaned results table" tabindex="0"><table id="quick-results-table" aria-label="Cleaned statistics per well and analyte"></table></div>
       </section>
@@ -260,10 +306,12 @@
     <div class="md-modal-body">
       <p class="intro-lead">Compare replicates of the same batch, well and analyte, then recompute the statistics after the recommended discard.</p>
       <ol class="intro-steps">
-        <li><strong>Group readings.</strong> Plate sequences within the same batch contribute to the same replicate group. Negative and nonnumeric concentrations are excluded.</li>
+        <li><strong>Group readings.</strong> Source file, plate sequence, batch, well and analyte define each replicate group. Negative and nonnumeric concentrations are excluded.</li>
+        <li><strong>Choose a mode.</strong> Simple grouping retains all replicates and reports mean, sample SD and CV. Quality control also evaluates outlier signals and recommends discards.</li>
         <li><strong>Check variability.</strong> Compute the mean, sample standard deviation and CV. Outlier tests require at least three replicates.</li>
         <li><strong>Combine signals.</strong> Modified Z, IQR and leave-one-out CV identify candidate outliers. The consensus setting controls how many signals are needed.</li>
         <li><strong>Review and export.</strong> At most one replicate per group is recommended for discard. Cleaned results exclude it; annotated measurements retain every analyzed reading.</li>
+        <li><strong>Apply control correction if needed.</strong> In either mode, download an additional CSV with multiplicative or additive corrections from your control well. The main results retain the uncorrected values.</li>
       </ol>
       <details class="method-details">
         <summary>Equations and criteria</summary>

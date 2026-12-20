@@ -9,6 +9,7 @@ definidos en [browser-smoke.cjs](../../tests/browser-smoke.cjs).
 | Resultados, escritorio (1440 px) | [02-results.png](02-results.png) |
 | Resultados, móvil (390 px) | [03-mobile-results.png](03-mobile-results.png) |
 | Configuración, móvil (390 px) | [04-mobile-setup.png](04-mobile-setup.png) |
+| Corrección por control, escritorio | [05-control-correction.png](05-control-correction.png) |
 
 Regenerar con `node tests/browser-smoke.cjs --capture`.
 Ver requisitos e instrucciones en la [revisión](../review.md#ejecutar-las-pruebas).

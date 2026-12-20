@@ -72,6 +72,10 @@ const dom = {
   downloadMeasurements: document.getElementById("download-measurements"),
   downloadOutliers: document.getElementById("download-outliers"),
   downloadManifest: document.getElementById("download-manifest"),
+  downloadCorrected: document.getElementById("download-corrected"),
+  correctionEnabled: document.getElementById("correction-enabled"),
+  correctionWell: document.getElementById("correction-well"),
+  correctionDetail: document.getElementById("correction-detail"),
   quickResultsPanel: document.getElementById("quick-results-panel"),
   quickResultsTable: document.getElementById("quick-results-table"),
   copyResultsBtn: document.getElementById("copy-results-btn"),
@@ -104,10 +108,25 @@ function initializeApp() {
   document.getElementById("measurements-link").addEventListener("click", () => {
     dom.measurementsDetails.open = true;
   });
+  document.querySelectorAll('input[name="analysis-mode"]').forEach((radio) => {
+    radio.addEventListener("change", () => {
+      syncModeVisibility();
+      invalidateOutputs();
+      updateStatus(state.files.length ? "Analysis mode changed. Analyze files to update results." : "Choose your BioSample files to begin.");
+    });
+  });
+  [dom.correctionEnabled, dom.correctionWell, ...document.querySelectorAll(".corr-type-select, .corr-expected")].forEach((input) => {
+    input.addEventListener("input", () => {
+      syncCorrectionFields();
+      invalidateOutputs();
+      updateStatus(state.files.length ? "Correction settings changed. Analyze files to update results." : "Choose your BioSample files to begin.");
+    });
+  });
   dom.downloadSummary.addEventListener("click", () => downloadOutput("summary", "ysi_summary.csv"));
   dom.downloadMeasurements.addEventListener("click", () => downloadOutput("measurements", "ysi_measurements_annotated.csv"));
   dom.downloadOutliers.addEventListener("click", () => downloadOutput("outliers", "ysi_outliers.csv"));
   dom.downloadManifest.addEventListener("click", () => downloadOutput("manifest", "ysi_file_manifest.csv"));
+  dom.downloadCorrected.addEventListener("click", () => downloadOutput("corrected", "ysi_corrected.csv"));
   dom.copyResultsBtn.addEventListener("click", copyResultsTable);
 
   ["dragenter", "dragover"].forEach((eventName) => {
@@ -125,6 +144,31 @@ function initializeApp() {
   dom.dropzone.addEventListener("drop", (event) => {
     const files = Array.from(event.dataTransfer?.files || []);
     setFiles(files);
+  });
+  syncModeVisibility();
+  syncCorrectionFields();
+}
+
+function syncModeVisibility() {
+  const isQc = getMode() === "qc";
+  const settings = document.getElementById("qc-settings-group");
+  settings.hidden = !isQc;
+  settings.querySelectorAll("input").forEach((input) => { input.disabled = !isQc; });
+  document.querySelectorAll(".mode-card").forEach((card) => {
+    card.classList.toggle("selected", card.querySelector("input").checked);
+  });
+}
+
+function syncCorrectionFields() {
+  const enabled = dom.correctionEnabled.checked;
+  dom.correctionDetail.hidden = !enabled;
+  dom.correctionWell.disabled = !enabled;
+  document.querySelectorAll(".corr-row").forEach((row) => {
+    const select = row.querySelector(".corr-type-select");
+    const expected = row.querySelector(".corr-expected");
+    select.disabled = !enabled;
+    expected.disabled = !enabled || select.value !== "multiplicative";
+    row.querySelector(".corr-unit").textContent = select.value === "multiplicative" ? row.dataset.unit : "";
   });
 }
 
@@ -216,7 +260,9 @@ async function processFiles() {
   dom.setupForm.setAttribute("aria-busy", "true");
   updateStatus("Reading files and computing replicate QC...");
   try {
-    const config = getConfig();
+    const mode = getMode();
+    const config = mode === "qc" ? getConfig() : null;
+    const correction = getCorrectionConfig();
     const rawRows = [];
     for (const file of files) {
       const text = await file.text();
@@ -235,12 +281,23 @@ async function processFiles() {
     if (!measurements.length) {
       throw new Error("No valid measurements found. Check concentrations and completion states in your CSV files.");
     }
-    const annotated = annotateReplicates(measurements, config);
-    const summary = buildSummary(annotated, config);
-    const outliers = buildOutlierTable(annotated);
+    const annotated = mode === "qc" ? annotateReplicates(measurements, config) : measurements;
+    const summary = mode === "qc" ? buildSummary(annotated, config) : buildSimpleSummary(measurements);
+    const outliers = mode === "qc" ? buildOutlierTable(annotated) : [];
     const manifest = buildManifest(rawRows);
 
-    state.outputs = { measurements: annotated, summary, outliers, manifest, config };
+    state.outputs = { measurements: annotated, summary, outliers, manifest, config, mode };
+    const controlFound = correction.enabled && summary.some((row) => row.WellId === correction.controlWell);
+    if (controlFound) {
+      state.outputs.corrected = buildCorrectedRows(summary, correction, mode);
+    }
+    dom.downloadCorrected.hidden = !controlFound;
+    const correctionStatus = document.getElementById("correction-status");
+    correctionStatus.hidden = !correction.enabled;
+    correctionStatus.className = controlFound ? "field-note" : "callout callout-warning";
+    correctionStatus.textContent = !correction.enabled ? "" : controlFound
+      ? `Control correction applied using ${correction.controlWell}. Download the Corrected CSV for adjusted means and SD.`
+      : `Control well "${correction.controlWell}" was not found. Check its ID in Setup to generate corrected results.`;
     renderOutputs();
     updateStatus(`Processed ${annotated.length} measurements across ${summary.length} replicate groups.`);
     dom.stepResults.disabled = false;
@@ -533,26 +590,45 @@ function buildManifest(rawRows) {
 }
 
 function renderOutputs() {
-  const { summary, outliers, measurements, manifest, config } = state.outputs;
+  const { summary, outliers, measurements, manifest, config, mode } = state.outputs;
+  const isQc = mode === "qc";
+  [dom.chartPanel, dom.flagsPanel, dom.measurementsDetails, dom.downloadOutliers,
+    document.getElementById("measurements-link"),
+    document.querySelector('.result-nav a[href="#chart-panel"]'),
+    document.querySelector('.result-nav a[href="#flags-panel"]')].forEach((element) => {
+    element.hidden = !isQc;
+  });
+  document.querySelector("#quick-results-panel .field-note").textContent = isQc
+    ? "Cleaned mean, sample SD and CV per well and analyte."
+    : "Mean, sample SD and CV for all replicates, without outlier removal.";
 
   const flaggedGroups = summary.filter((row) => row.ReviewRequired).length;
   const discardCount = summary.reduce((total, row) => total + Number(row.DiscardedReplicateCount || 0), 0);
-  const kpis = [
+  const kpis = isQc ? [
     ["Replicate groups", summary.length],
     ["Flagged groups", flaggedGroups],
     ["Discard recommendations", discardCount],
+    ["Measurements", measurements.length],
+  ] : [
+    ["Replicate groups", summary.length],
+    ["Analytes", new Set(summary.map((row) => row.ChemistryId)).size],
     ["Measurements", measurements.length],
   ];
   dom.runSummary.innerHTML = kpis.map(([label, value]) =>
     `<span><strong>${value}</strong> ${label.toLowerCase()}</span>`
   ).join("");
   document.getElementById("results-filename").textContent = manifest.map((file) => file.SourceFile).join(", ");
-  document.getElementById("results-config").textContent =
-    `CV ≤ ${config.cvThreshold}% · Modified Z > ${config.modifiedZThreshold} · IQR × ${config.iqrMultiplier} · Consensus ≥ ${config.consensusMinFlags}`;
+  document.getElementById("results-config").textContent = isQc
+    ? `Quality control · CV ≤ ${config.cvThreshold}% · Modified Z > ${config.modifiedZThreshold} · IQR × ${config.iqrMultiplier} · Consensus ≥ ${config.consensusMinFlags}`
+    : "Simple grouping · All replicates retained";
   dom.dropzone.classList.remove("dz-invalid");
   dom.dropzone.classList.add("dz-ready");
 
   renderManifestPreview(manifest);
+  if (!isQc) {
+    renderSimplePivot(summary);
+    return;
+  }
   renderQuickResults(summary, config);
   renderCvChart(summary, config);
   renderTable(dom.outliersTable, outliers.map((row) => ({
@@ -753,14 +829,16 @@ function groupBy(items, keyFn) {
 }
 
 function groupKey(row) {
-  return [row.BatchName, row.WellId, row.ChemistryId].join("||");
+  return [row.SourceFile || "", row.PlateSequenceName, row.BatchName, row.WellId, row.ChemistryId].join("||");
 }
 
 function sortGroups(left, right) {
   const a = left[0];
   const b = right[0];
   return (
-    a.BatchName.localeCompare(b.BatchName)
+    (a.SourceFile || "").localeCompare(b.SourceFile || "")
+    || a.PlateSequenceName.localeCompare(b.PlateSequenceName)
+    || a.BatchName.localeCompare(b.BatchName)
     || a.WellId.localeCompare(b.WellId)
     || a.ChemistryId.localeCompare(b.ChemistryId)
   );
@@ -899,19 +977,19 @@ function buildWellPivot(summary) {
     chemUnit[chem] = match ? match.Unit : "";
   });
 
-  // Pivot: (Batch||Well) → { meta, data: {ChemistryId → summaryRow} }
+  // Pivot: (SourceFile||PlateSequence||Batch||Well) → { meta, data: {ChemistryId → summaryRow} }
   const wellMap = new Map();
   summary.forEach((row) => {
-    const key = [row.BatchName, row.WellId].join("||");
+    const key = [row.SourceFiles || "", row.PlateSequenceNames || "", row.BatchName, row.WellId].join("||");
     if (!wellMap.has(key)) wellMap.set(key, { meta: row, data: {} });
     wellMap.get(key).data[row.ChemistryId] = row;
   });
 
-  // Sort wells by Batch → Well (natural sort)
+  // Sort wells by file → plate → batch → well
   const sortedKeys = [...wellMap.keys()].sort((a, b) => {
-    const [ba, wa] = a.split("||");
-    const [bb, wb] = b.split("||");
-    return ba.localeCompare(bb) || wa.localeCompare(wb);
+    const [fa, pa, ba, wa] = a.split("||");
+    const [fb, pb, bb, wb] = b.split("||");
+    return fa.localeCompare(fb) || pa.localeCompare(pb) || ba.localeCompare(bb) || wa.localeCompare(wb);
   });
 
   return { sortedChemistries, chemUnit, wellMap, sortedKeys };
@@ -987,6 +1065,10 @@ function renderQuickResults(summary, config) {
 
 function copyResultsTable() {
   if (!state.outputs) return;
+  if (state.outputs.mode === "simple") {
+    copySimpleTable();
+    return;
+  }
   const { summary, config } = state.outputs;
   const { sortedChemistries, chemUnit, wellMap, sortedKeys } = buildWellPivot(summary);
 
@@ -1022,6 +1104,10 @@ function copyResultsTable() {
   });
 
   const text = [headerCols.join("\t"), ...rows].join("\n");
+  copyText(text);
+}
+
+function copyText(text) {
   if (!navigator.clipboard) {
     showToast("Clipboard is unavailable. Download the summary CSV instead.");
     return;
@@ -1031,6 +1117,203 @@ function copyResultsTable() {
   }).catch(() => {
     showToast("Could not copy. Download the summary CSV instead.");
   });
+}
+
+function getMode() {
+  const checked = document.querySelector('input[name="analysis-mode"]:checked');
+  return checked ? checked.value : "qc";
+}
+
+
+function getCorrectionConfig() {
+  if (!dom.correctionEnabled.checked) return { enabled: false };
+  const controlWell = (dom.correctionWell.value || "R24_A01").trim();
+  const analytes = {};
+  document.querySelectorAll(".corr-row").forEach((row) => {
+    const analyte = row.dataset.analyte;
+    const type = row.querySelector(".corr-type-select").value;
+    const expectedInput = row.querySelector(".corr-expected");
+    analytes[analyte] = { type, expected: expectedInput ? Number(expectedInput.value) : 0 };
+  });
+  return { enabled: true, controlWell, analytes };
+}
+
+
+function buildCorrectedRows(summary, corrConfig, mode = "qc") {
+  const { controlWell, analytes } = corrConfig;
+  const valueKey = mode === "simple" ? "Mean" : "CleanMean";
+  const sdKey = mode === "simple" ? "SD" : "CleanStd";
+  const cvKey = mode === "simple" ? "CVPercent" : "CleanCVPercent";
+
+  const controlValues = {};
+  summary.filter((r) => r.WellId === controlWell).forEach((r) => {
+    const v = Number(r[valueKey]);
+    if (Number.isFinite(v)) controlValues[r.ChemistryId] = v;
+  });
+
+  const { sortedChemistries, chemUnit, wellMap, sortedKeys } = buildWellPivot(summary);
+
+  const correctedChems = sortedChemistries.filter((c) => {
+    const cfg = analytes[c] || { type: "none" };
+    return cfg.type !== "none" && c in controlValues;
+  });
+
+  return sortedKeys.map((key) => {
+    const { meta, data } = wellMap.get(key);
+    const row = { Well: meta.WellId, Batch: meta.BatchName, Plates: meta.PlateSequenceNames || "" };
+
+    sortedChemistries.forEach((chem) => {
+      const r = data[chem];
+      const u = chemUnit[chem] ? ` (${chemUnit[chem]})` : "";
+      row[`${chem}${u} Mean`] = r && Number.isFinite(Number(r[valueKey])) ? Number(r[valueKey]).toFixed(4) : "";
+      row[`${chem}${u} SD`] = r && Number.isFinite(Number(r[sdKey])) ? Number(r[sdKey]).toFixed(4) : "";
+      row[`${chem} CV%`] = r && Number.isFinite(Number(r[cvKey])) ? Number(r[cvKey]).toFixed(2) : "";
+      if (mode === "qc") {
+        row[`${chem} Status`] = r ? statusLabel(r) : "";
+      }
+    });
+
+    correctedChems.forEach((chem) => {
+      const r = data[chem];
+      const cfg = analytes[chem] || { type: "none" };
+      const cv = controlValues[chem];
+      const u = chemUnit[chem] ? ` (${chemUnit[chem]})` : "";
+      if (!r || !Number.isFinite(Number(r[valueKey]))) {
+        row[`${chem}${u} Corr. Mean`] = "";
+        row[`${chem}${u} Corr. SD`] = "";
+        return;
+      }
+      const m = Number(r[valueKey]);
+      const s = Number(r[sdKey]);
+      if (cfg.type === "multiplicative" && cv > 0) {
+        const f = cfg.expected / cv;
+        row[`${chem}${u} Corr. Mean`] = (m * f).toFixed(4);
+        row[`${chem}${u} Corr. SD`] = Number.isFinite(s) ? (s * f).toFixed(4) : "";
+      } else if (cfg.type === "additive") {
+        row[`${chem}${u} Corr. Mean`] = (m - cv).toFixed(4);
+        row[`${chem}${u} Corr. SD`] = Number.isFinite(s) ? s.toFixed(4) : "";
+      }
+    });
+
+    return row;
+  });
+}
+
+
+function buildSimpleSummary(measurements) {
+  const groups = groupBy(measurements, (row) => groupKey(row));
+  return Array.from(groups.values())
+    .sort(sortGroups)
+    .map((group) => {
+      const first = group[0];
+      const values = group.map((r) => r.Concentration);
+      const m = mean(values);
+      const s = values.length > 1 ? sampleStd(values) : Number.NaN;
+      const cv = safeCv(m, s);
+      return {
+        BatchName: first.BatchName,
+        WellId: first.WellId,
+        ChemistryId: first.ChemistryId,
+        PlateSequenceNames: joinUnique(group.map((r) => r.PlateSequenceName).filter(Boolean)),
+        SourceFiles: joinUnique(group.map((r) => r.SourceFile).filter(Boolean)),
+        N: group.length,
+        Mean: roundOrBlank(m, 4),
+        SD: roundOrBlank(s, 4),
+        CVPercent: roundOrBlank(cv, 2),
+        Unit: first.Unit || "",
+      };
+    });
+}
+
+
+function renderSimplePivot(summary) {
+  const sortedChems = [...new Set(summary.map((r) => r.ChemistryId))].sort((a, b) => {
+    const ia = CHEMISTRY_ORDER.indexOf(a);
+    const ib = CHEMISTRY_ORDER.indexOf(b);
+    if (ia >= 0 && ib >= 0) return ia - ib;
+    if (ia >= 0) return -1;
+    if (ib >= 0) return 1;
+    return a.localeCompare(b);
+  });
+
+  const wellMap = new Map();
+  summary.forEach((row) => {
+    const key = `${row.SourceFiles || ""}|${row.PlateSequenceNames || ""}|${row.BatchName}|${row.WellId}`;
+    if (!wellMap.has(key)) wellMap.set(key, { meta: row, data: {} });
+    wellMap.get(key).data[row.ChemistryId] = row;
+  });
+
+  const thead = `<thead>
+    <tr>
+      <th rowspan="2">Well</th>
+      <th rowspan="2">Batch</th>
+      <th rowspan="2">Plates</th>
+      ${sortedChems.map((c) => `<th colspan="4" class="chem-group-header">${escapeHtml(c)}</th>`).join("")}
+    </tr>
+    <tr>
+      ${sortedChems.map(() => `
+        <th class="chem-sub-header">N</th>
+        <th class="chem-sub-header">Mean</th>
+        <th class="chem-sub-header">SD</th>
+        <th class="chem-sub-header">CV%</th>
+      `).join("")}
+    </tr>
+  </thead>`;
+
+  const tbodyRows = [...wellMap.entries()].map(([, { meta, data }]) => {
+    const chemCells = sortedChems.map((chem) => {
+      const row = data[chem];
+      if (!row) return `<td class="no-data chem-col-first">—</td><td class="no-data">—</td><td class="no-data">—</td><td class="no-data">—</td>`;
+      const unit = row.Unit ? ` ${row.Unit}` : "";
+      return `<td class="chem-col-first" style="text-align:center">${row.N}</td>
+              <td style="text-align:center">${row.Mean}${escapeHtml(unit)}</td>
+              <td style="text-align:center">${row.SD !== "" ? row.SD : "—"}</td>
+              <td style="text-align:center">${row.CVPercent !== "" ? row.CVPercent : "—"}</td>`;
+    }).join("");
+    return `<tr>
+      <td class="well-id-cell">${escapeHtml(meta.WellId)}</td>
+      <td>${escapeHtml(meta.BatchName)}</td>
+      <td class="plates-cell">${escapeHtml(meta.PlateSequenceNames || "")}</td>
+      ${chemCells}
+    </tr>`;
+  }).join("");
+
+  dom.quickResultsTable.innerHTML = `${thead}<tbody>${tbodyRows}</tbody>`;
+}
+
+
+function copySimpleTable() {
+  const { summary } = state.outputs;
+  const sortedChems = [...new Set(summary.map((r) => r.ChemistryId))].sort((a, b) => {
+    const ia = CHEMISTRY_ORDER.indexOf(a);
+    const ib = CHEMISTRY_ORDER.indexOf(b);
+    if (ia >= 0 && ib >= 0) return ia - ib;
+    if (ia >= 0) return -1;
+    if (ib >= 0) return 1;
+    return a.localeCompare(b);
+  });
+
+  const wellMap = new Map();
+  summary.forEach((row) => {
+    const key = `${row.SourceFiles || ""}|${row.PlateSequenceNames || ""}|${row.BatchName}|${row.WellId}`;
+    if (!wellMap.has(key)) wellMap.set(key, { meta: row, data: {} });
+    wellMap.get(key).data[row.ChemistryId] = row;
+  });
+
+  const headerCols = ["Well", "Batch", "Plates"];
+  sortedChems.forEach((c) => { headerCols.push(`${c} N`, `${c} Media`, `${c} SD`, `${c} CV%`); });
+
+  const rows = [...wellMap.entries()].map(([, { meta, data }]) => {
+    const cols = [meta.WellId, meta.BatchName, meta.PlateSequenceNames || ""];
+    sortedChems.forEach((chem) => {
+      const row = data[chem];
+      cols.push(row ? row.N : "", row ? row.Mean : "", row ? row.SD : "", row ? row.CVPercent : "");
+    });
+    return cols.join("\t");
+  });
+
+  const text = [headerCols.join("\t"), ...rows].join("\n");
+  copyText(text);
 }
 
 initializeApp();

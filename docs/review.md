@@ -10,8 +10,8 @@ No hay compilación, traducción dinámica ni service worker.
 El rediseño aplica el sistema de Clonalyzer-2: superficies blancas, fondo
 `#f6f8fb`, acento azul `#1a73e8`, tipografía del sistema y controles del kit.
 La cabecera y el pie se generan desde la referencia, incluida su animación.
-El logo propuesto es una Y abierta con dos lecturas convergentes; su forma queda
-pendiente de revisión visual del autor antes de publicarla.
+El logo es una Y abierta con dos lecturas convergentes.
+La publicación fue autorizada por el autor en esta sesión.
 
 ## Cambios
 
@@ -27,20 +27,21 @@ pendiente de revisión visual del autor antes de publicarla.
   Esto corrige su presentación previa como cero, sin cambiar las estadísticas.
 - Diseño adaptable, tablas con desplazamiento interno, foco visible y estados
   anunciados para lectores de pantalla.
+- Integración de los cambios de `origin/main` hasta `d2fcfc3`: modo simple como
+  opción inicial, corrección por control disponible en ambos modos, cinco
+  exportaciones y agrupación por archivo y placa. Se preservan sus funciones
+  numéricas, sus cambios Python, las figuras y la separación de dependencias.
 
-Se preservan los algoritmos, la agrupación y los cuatro CSV de cada motor.
-No se modifica el paquete Python.
+Se preservan los algoritmos, la agrupación y los CSV del remoto más reciente.
+Los cambios Python publicados por el autor se incluyen mediante merge.
 
 ## Diferencias previas entre motores
 
-1. **Agrupación por placa.** En la web la clave es BatchName + WellId +
-   ChemistryId. Python también incluye PlateSequenceName, tanto al asignar el
-   índice de réplica como al analizar y resumir. Por ejemplo, P1 con lecturas
-   1.00/1.01 y P2 con 1.02/1.50 para el mismo lote, pozo y analito produce un
-   grupo en la web y dos en Python. Con parámetros por defecto, la web recomienda
-   descartar 1.50 y obtiene una media limpia de 1.01. Python conserva dos grupos
-   de dos lecturas con medias 1.005 y 1.260. Se necesita acordar el comportamiento
-   antes de unificarlo.
+1. **Agrupación por placa: diferencia resuelta por el remoto.** Durante la revisión
+   inicial la web combinaba placas y Python las separaba. Los cambios publicados
+   posteriormente en `origin/main` hacen que ambos agrupen por SourceFile +
+   PlateSequenceName + BatchName + WellId + ChemistryId. Se conserva esa decisión
+   y se comprueba que pozos repetidos entre archivos y placas sigan separados.
 2. **Concentraciones vacías.** La web convierte una cadena vacía o con espacios a
    cero mediante `Number()`; Python la convierte a NaN y la elimina. Son entradas
    distintas de un cero medido. Corregirlo cambiaría las salidas y requiere una
@@ -51,21 +52,22 @@ No se modifica el paquete Python.
    Excel. El CSV de resumen conserva el nombre original. Falta definir una
    normalización común de nombres.
 
-Las pruebas existentes de Python cubren descartes y generación de archivos;
-no comprueban equivalencia con JavaScript ni estos casos entre placas.
+Las pruebas Python cubren descartes, generación de archivos y separación entre
+placas. La prueba web verifica ambos modos y la separación entre archivos y placas.
 
 ## Verificación del rediseño
 
 - `node --check assets/app.js`.
-- `.venv/bin/python -m pytest -q`: 3 pruebas aprobadas. Pandas emite avisos
-  preexistentes sobre fechas y el uso de `inplace`.
-- Comparación con el JavaScript anterior: 765 filas, 150 grupos, tres
+- `.venv/bin/python -m pytest -q`: 4 pruebas aprobadas. Pandas emite avisos
+  preexistentes sobre el uso de `inplace`.
+- Comparación con el JavaScript del remoto `d2fcfc3`: 765 filas, 150 pozos, tres
   configuraciones, casos con una réplica, ceros, valores constantes, negativos y
   no numéricos. Coinciden las estadísticas, las banderas, los metadatos y el
-  contenido de los cuatro CSV.
-- `tests/browser-smoke.cjs`: carga múltiple, arrastre, plantilla, cuatro descargas,
+  contenido de los CSV, también para modo simple y correcciones por control.
+- `tests/browser-smoke.cjs`: carga múltiple, arrastre, plantilla, cinco descargas,
   portapapeles, navegación, invalidación de resultados, errores de formato y
-  resultados sin SD/CV definidos.
+  resultados sin SD/CV definidos, corrección multiplicativa y aditiva en ambos
+  modos y aviso de control ausente.
 - Chromium: anchos de 1440, 900, 610 y 390 px sin desbordamiento horizontal de página.
   Las tablas mantienen su propio desplazamiento.
 - Diálogos: apertura, transición, cierre con botón, Escape y fondo.
@@ -73,8 +75,9 @@ no comprueban equivalencia con JavaScript ni estos casos entre placas.
 - Ningún error de consola ni solicitud externa durante la prueba local.
 - `hostcell_sync.py --check`: kit, cabecera, pie y logo conformes a la referencia.
 
-Las capturas usan datos sintéticos de prueba. No se ha publicado el rediseño ni
-se han comprobado por HTTP los enlaces externos de la suite.
+Las capturas usan datos sintéticos de prueba. GitHub Pages publica la raíz de
+`main` en https://ebalderasr.github.io/ysi-processor/ después del push.
+No se han comprobado por HTTP todos los enlaces externos de la suite.
 
 ## Mantenimiento del kit
 
@@ -93,7 +96,7 @@ en `hostcell.json` y los estilos propios en `assets/styles.css`.
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q
 ```
 

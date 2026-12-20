@@ -66,6 +66,7 @@ async function main() {
     }
     async function screenshot(name) {
       if (capture) {
+        await page.locator("#toast-region").evaluate(el => el.replaceChildren());
         await fs.mkdir(shots, { recursive: true });
         await page.screenshot({ path: path.join(shots, name), fullPage: true, animations: "disabled" });
       }
@@ -73,6 +74,8 @@ async function main() {
     assert(await page.locator("#process-button").isDisabled());
     assert(await page.locator("#step-results").isDisabled());
     assert.equal(await visible("#results-section"), false);
+    assert(await page.locator("#mode-simple").isChecked());
+    assert.equal(await visible("#qc-settings-group"), false);
     assert.equal(await page.locator(".hc-logo img").evaluate(img => img.complete && img.naturalWidth > 0), true);
     for (const width of [1440, 900, 610, 390]) {
       await page.setViewportSize({ width, height: 1000 });
@@ -104,6 +107,7 @@ async function main() {
 
     await page.locator("#file-input").setInputFiles([first, second]);
     assert.equal(await page.locator(".file-chip").count(), 2);
+    await page.locator("#mode-qc").check();
     await analyze();
     assert(await visible("#results-section"));
     assert.equal(await page.locator("#step-results").getAttribute("aria-current"), "step");
@@ -195,6 +199,70 @@ async function main() {
     await page.locator("#copy-results-btn").click();
     await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes("1.0000\t\t\tPASS"));
 
+    // Simple grouping and plate/source separation retain the remote behavior.
+    await page.locator("#edit-setup").click();
+    await page.locator("#mode-simple").check();
+    await page.locator("#file-input").setInputFiles([first, second]);
+    await analyze();
+    assert.equal(await visible("#chart-panel"), false);
+    assert.equal(await visible("#flags-panel"), false);
+    assert.equal(await visible("#download-outliers"), false);
+    assert.equal(await visible("#measurements-details"), false);
+    assert.equal(await page.evaluate(() => state.outputs.summary[0].Mean), 1.1125);
+    assert.equal(await page.evaluate(() => state.outputs.summary[0].N), 4);
+    await page.locator("#copy-results-btn").click();
+    await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes("1.1125"));
+    await page.locator("#edit-setup").click();
+    const plates = csv(["P1,B,A01,Glucose,1,g/L,Complete", "P2,B,A01,Glucose,2,g/L,Complete"]);
+    await page.locator("#file-input").setInputFiles([file("plates-1.csv", plates), file("plates-2.csv", plates)]);
+    for (const mode of ["simple", "qc"]) {
+      await page.locator("#mode-" + mode).check();
+      await analyze();
+      assert.equal(await page.evaluate(() => state.outputs.summary.length), 4);
+      assert.equal(await page.locator("#quick-results-table tbody tr").count(), 4);
+      await page.locator("#edit-setup").click();
+    }
+
+    // The same control correction works on raw simple means and cleaned QC means.
+    const correctedInput = csv([
+      "P,B,CTRL,Glucose,2,g/L,Complete", "P,B,CTRL,Glucose,2,g/L,Complete", "P,B,CTRL,Glucose,2,g/L,Complete",
+      "P,B,CTRL,Lactate,0.2,g/L,Complete", "P,B,CTRL,Lactate,0.2,g/L,Complete", "P,B,CTRL,Lactate,0.2,g/L,Complete",
+      "P,B,SAMPLE,Glucose,4,g/L,Complete", "P,B,SAMPLE,Glucose,4.04,g/L,Complete",
+      "P,B,SAMPLE,Glucose,3.96,g/L,Complete", "P,B,SAMPLE,Glucose,8,g/L,Complete",
+      "P,B,SAMPLE,Lactate,1.2,g/L,Complete", "P,B,SAMPLE,Lactate,1.21,g/L,Complete", "P,B,SAMPLE,Lactate,1.19,g/L,Complete",
+    ]);
+    await page.locator("#file-input").setInputFiles(file("control.csv", correctedInput));
+    await page.locator(".correction-settings > summary").click();
+    await page.locator("#correction-enabled").check();
+    await page.locator("#correction-well").fill("CTRL");
+    await page.locator("#cv-threshold").fill("5");
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    for (const [mode, expectedMean] of [["simple", "15.0000"], ["qc", "12.0000"]]) {
+      await page.locator("#mode-" + mode).check();
+      if (mode === "qc") await screenshot("05-control-correction.png");
+      await analyze();
+      const sample = await page.evaluate(() => state.outputs.corrected.find(row => row.Well === "SAMPLE"));
+      assert.equal(sample["Glucose (g/L) Corr. Mean"], expectedMean);
+      assert.equal(sample["Lactate (g/L) Corr. Mean"], "1.0000");
+      assert(await visible("#download-corrected"));
+      assert((await page.locator("#correction-status").textContent()).includes("Control correction applied"));
+      pending = page.waitForEvent("download");
+      await page.locator("#download-corrected").click();
+      const corrected = await pending;
+      assert.equal(corrected.suggestedFilename(), "ysi_corrected.csv");
+      assert.equal(await fs.readFile(await corrected.path(), "utf8"), await page.evaluate(() => toCsv(state.outputs.corrected)));
+      await page.locator("#edit-setup").click();
+    }
+    await page.locator("#correction-well").fill("MISSING");
+    await analyze();
+    assert.equal(await visible("#download-corrected"), false);
+    assert((await page.locator("#correction-status").textContent()).includes("was not found"));
+    await page.locator("#edit-setup").click();
+    await page.locator("#correction-enabled").uncheck();
+    assert(await page.locator("#step-results").isDisabled());
+    await analyze();
+    assert.equal(await visible("#correction-status"), false);
+
     // Footer citation, pause and reduced motion.
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.locator("[data-sig-cite]").click();
@@ -218,7 +286,7 @@ async function main() {
       await iconPage.setContent('<body style="margin:0;background:white">' + svg + '</body>');
       await iconPage.screenshot({ path: path.join(root, "assets/brand/ysi-icon-180.png") });
     }
-    console.log("PASS: upload/drop, dialogs, step navigation, stale results, template, four CSV exports, clipboard, error states, zero CV, footer and responsive layouts.");
+    console.log("PASS: upload/drop, dialogs, steps, stale results, simple/QC modes, plate/source isolation, control correction in both modes, five CSV exports, clipboard, error states, zero CV, footer and responsive layouts.");
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));
