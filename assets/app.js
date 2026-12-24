@@ -677,11 +677,11 @@ function renderCvChart(summary, config) {
       <div class="bar-line"><div class="bar-track">
         <div class="bar-fill raw" style="width:${rawPct}%"></div>
         <div class="bar-track-threshold" style="left:${thresholdPct}%"></div>
-      </div><span class="bar-value" aria-label="Raw CV">${Number.isFinite(row.RawCVPercent) ? row.RawCVPercent.toFixed(2) + "%" : "—"}</span></div>
+      </div><span class="bar-value" aria-label="Raw CV">${Number.isFinite(row.RawCVPercent) ? row.RawCVPercent.toFixed(2) + "%" : "N/A"}</span></div>
       <div class="bar-line"><div class="bar-track">
         <div class="bar-fill clean" style="width:${cleanPct}%"></div>
         <div class="bar-track-threshold" style="left:${thresholdPct}%"></div>
-      </div><span class="bar-value" aria-label="Cleaned CV">${Number.isFinite(row.CleanCVPercent) ? row.CleanCVPercent.toFixed(2) + "%" : "—"}</span></div>
+      </div><span class="bar-value" aria-label="Cleaned CV">${Number.isFinite(row.CleanCVPercent) ? row.CleanCVPercent.toFixed(2) + "%" : "N/A"}</span></div>
     `;
     dom.cvChart.appendChild(chartRow);
   });
@@ -1044,16 +1044,16 @@ function renderQuickResults(summary, config) {
       const row = data[chem];
       const borderAttr = ci > 0 ? ` class="chem-col-first"` : "";
       if (!row) {
-        return `<td class="no-data${ci > 0 ? " chem-col-first" : ""}" colspan="4">—</td>`;
+        return `<td class="no-data${ci > 0 ? " chem-col-first" : ""}" colspan="4">: </td>`;
       }
       const cleanMean = row.CleanMean;
       const cleanStd = row.CleanStd;
       const cleanCV = row.CleanCVPercent;
-      const meanCell = Number.isFinite(cleanMean) ? cleanMean.toFixed(4) : "—";
-      const sdCell = Number.isFinite(cleanStd) ? cleanStd.toFixed(4) : "—";
+      const meanCell = Number.isFinite(cleanMean) ? cleanMean.toFixed(4) : "N/A";
+      const sdCell = Number.isFinite(cleanStd) ? cleanStd.toFixed(4) : "N/A";
       const cvCell = Number.isFinite(cleanCV)
         ? `<span class="${cleanCV > threshold ? "cv-high" : "cv-ok"}">${cleanCV.toFixed(2)}</span>`
-        : "—";
+        : "N/A";
       return `<td${borderAttr}>${meanCell}</td><td>${sdCell}</td><td>${cvCell}</td><td>${statusBadgeHtml(row)}</td>`;
     }).join("");
 
@@ -1263,12 +1263,12 @@ function renderSimplePivot(summary) {
   const tbodyRows = [...wellMap.entries()].map(([, { meta, data }]) => {
     const chemCells = sortedChems.map((chem) => {
       const row = data[chem];
-      if (!row) return `<td class="no-data chem-col-first">—</td><td class="no-data">—</td><td class="no-data">—</td><td class="no-data">—</td>`;
+      if (!row) return `<td class="no-data chem-col-first">: </td><td class="no-data">: </td><td class="no-data">: </td><td class="no-data">: </td>`;
       const unit = row.Unit ? ` ${row.Unit}` : "";
       return `<td class="chem-col-first" style="text-align:center">${row.N}</td>
               <td style="text-align:center">${row.Mean}${escapeHtml(unit)}</td>
-              <td style="text-align:center">${row.SD !== "" ? row.SD : "—"}</td>
-              <td style="text-align:center">${row.CVPercent !== "" ? row.CVPercent : "—"}</td>`;
+              <td style="text-align:center">${row.SD !== "" ? row.SD : "N/A"}</td>
+              <td style="text-align:center">${row.CVPercent !== "" ? row.CVPercent : "N/A"}</td>`;
     }).join("");
     return `<tr>
       <td class="well-id-cell">${escapeHtml(meta.WellId)}</td>

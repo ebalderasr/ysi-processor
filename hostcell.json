@@ -5,5 +5,15 @@
   "repo": "ysi-processor",
   "citation": "YSI Processor: replicate quality control and statistics for YSI 2950 BioSample exports",
   "mark": "assets/brand/ysi-mark.svg",
-  "steps": [["step-setup", "Setup"], ["step-results", "Results"]]
+  "steps": [
+    [
+      "step-setup",
+      "Setup"
+    ],
+    [
+      "step-results",
+      "Results"
+    ]
+  ],
+  "license": "LICENSE"
 }
